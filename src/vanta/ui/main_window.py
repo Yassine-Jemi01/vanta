@@ -40,11 +40,11 @@ from PyQt5.QtWidgets import (
 from vanta.core.launcher import ApplicationLauncher, LaunchError
 from vanta.core.models import DesktopApplication
 from vanta.core.settings import SettingsStore
-from vanta.core.state import LauncherState
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
+from vanta.core.state import LauncherState
 from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
-from vanta.ui.loader import ApplicationLoader
 from vanta.ui.icons import application_icon
+from vanta.ui.loader import ApplicationLoader
 from vanta.ui.style import ensure_user_stylesheet, load_stylesheet
 
 
