@@ -96,12 +96,14 @@ def test_ids_are_stripped_and_filtered(tmp_path):
 def test_unknown_theme_falls_back_to_system(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text(
-        json.dumps({
-            "version": 2,
-            "favorites": [],
-            "recent": [],
-            "theme": "ultraviolet",
-        }),
+        json.dumps(
+            {
+                "version": 2,
+                "favorites": [],
+                "recent": [],
+                "theme": "ultraviolet",
+            }
+        ),
         encoding="utf-8",
     )
     assert SettingsStore(path).load()["theme"] == "system"

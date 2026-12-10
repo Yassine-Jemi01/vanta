@@ -40,11 +40,10 @@ def _resolve_icon_path(icon_name: str) -> str:
     name = candidate.name
     stem = Path(name).stem if Path(name).suffix else name
     requested_extension = Path(name).suffix.lower()
-    extensions = (
-        (requested_extension,)
-        if requested_extension in _ICON_EXTENSIONS
-        else _ICON_EXTENSIONS
-    )
+    if requested_extension in _ICON_EXTENSIONS:
+        extensions = (requested_extension,)
+    else:
+        extensions = _ICON_EXTENSIONS
 
     for root in _icon_roots():
         for extension in extensions:
