@@ -76,6 +76,8 @@ class ApplicationLauncher:
                     application,
                 )
 
+        # Keep gtk-launch for entries whose semantics need desktop integration.
+        if application.dbus_activatable or application.terminal:
             gtk_launch = shutil.which("gtk-launch")
             if gtk_launch:
                 app_id = application.desktop_id.removesuffix(".desktop")
