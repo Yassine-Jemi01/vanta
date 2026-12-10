@@ -1,28 +1,174 @@
 # Vanta
 
-A native Linux application launcher built with Python and PyQt5.
+Vanta is a native Linux application launcher built with **Python and PyQt5**.
+It reads installed `.desktop` entries, searches locally, keeps a small
+favorites/recent list, and launches applications without invoking a shell.
 
-- Native Qt Widgets interface. No HTML, WebView, JavaScript, or browser runtime.
-- No telemetry, analytics, automatic crash reports, background reporting, or network requests.
-- Local XDG `.desktop` discovery, fuzzy search, favorites, and recent apps.
-- Optional local Qt Style Sheet at `~/.config/vanta/style.qss`.
-- GNU GPL version 3, GPL-3.0-only.
+- Native Qt Widgets; no WebView, HTML, JavaScript, or browser runtime.
+- No telemetry, analytics, crash reporting, network requests, or background
+  services.
+- Favorites and recent launches stay in the user's local XDG config directory.
+- Application discovery follows XDG application directories.
+- Search covers names, generic names, keywords, categories, comments, and
+  `Exec` lines.
+- User styling is supported with a local Qt Style Sheet (`.qss`).
+- Licensed under the GNU General Public License version 3 (GPL-3.0-only).
 
-## Source archive
+## Requirements
 
-The complete 0.2.0 source archive is distributed separately as `vanta-0.2.0.zip` with the project delivery. This repository currently serves as the public project home; the archive contains the complete source tree, license, and tests.
+- Linux desktop session
+- Python 3.10+
+- PyQt5 5.15+
+- `gtk-launch` is recommended for complete desktop-entry launch semantics.
+  If unavailable, Vanta safely parses the `Exec` field and launches it without
+  a shell. D-Bus-activatable applications fall back to `gio`, and entries
+  requiring a terminal need `gtk-launch` or `$TERMINAL`.
 
-## Build and run
-
-From the extracted archive:
+## Install and run
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e .
 python -m vanta
 ```
 
-For Fish, activate with `source .venv/bin/activate.fish`.
+Check the installed version with `vanta --version`.
 
-See the archive's README.md for keyboard shortcuts, configuration paths, and development tests.
+For Fish:
+
+```fish
+source .venv/bin/activate.fish
+```
+
+Or install directly from the repository with `pip install .`, then run `vanta`.
+
+## Fedora
+
+A pip-installed PyQt5 wheel is sufficient on most systems. If you prefer the
+distribution package, install `python3-qt5` and run Vanta with the matching
+system Python environment.
+
+## Keyboard controls
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Launch selected application |
+| `↑` / `↓` | Move through selectable entries |
+| `Ctrl+B` | Add or remove selected application from favorites |
+| `Esc` | Clear the query; press again to close |
+| `Ctrl+Q` | Close Vanta |
+
+Right-click an application to toggle its favorite status.
+
+## Favorites and recent apps
+
+Vanta stores only favorite desktop IDs and recently launched desktop IDs in:
+
+```text
+$XDG_CONFIG_HOME/vanta/settings.json
+```
+
+When `XDG_CONFIG_HOME` is not set, this defaults to `~/.config/vanta/settings.json`.
+No application names, keystrokes, search queries, timing data, or network
+events are collected.
+
+## Custom appearance
+
+Choose **Settings → Edit custom style** to create and open:
+
+```text
+$XDG_CONFIG_HOME/vanta/style.qss
+```
+
+The file is only created when you first edit it, so the built-in style can
+keep improving until you opt in to customization.
+The file uses **Qt Style Sheets (QSS)**, which style native Qt widgets; it is
+not a web page and does not load HTML, CSS in a browser, or JavaScript.
+Use **Settings → Reload style** after saving changes.
+
+The default style is intentionally small. The surface, search field, list,
+selection, menu, and footer can be customized. Example:
+
+```css
+QFrame#surface {
+    background: #101116;
+    border: 1px solid #323744;
+    border-radius: 10px;
+}
+
+QLineEdit#searchInput {
+    background: #0d0f14;
+    color: #edf0f5;
+    border: none;
+    selection-background-color: #58698a;
+}
+
+QListView#results {
+    background: transparent;
+    color: #edf0f5;
+}
+
+QListView#results::item:selected {
+    background: #28334a;
+}
+```
+
+## Development
+
+```bash
+python -m pip install -e ".[dev]"
+pytest
+ruff check .
+ruff format --check .
+```
+
+Search, XDG discovery, desktop-entry parsing, settings persistence, style
+loading, and `Exec` expansion have unit tests. GUI behavior should also be
+checked in a real desktop session.
+
+## Project structure
+
+```text
+vanta/
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+├── LICENSE
+├── README.md
+├── pyproject.toml
+├── requirements.txt
+├── share/
+│   └── applications/
+│       └── vanta.desktop
+├── src/
+│   └── vanta/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── app.py
+│       ├── core/
+│       │   ├── __init__.py
+│       │   ├── discovery.py
+│       │   ├── launcher.py
+│       │   ├── models.py
+│       │   ├── search.py
+│       │   ├── settings.py
+│       │   ├── state.py
+│       │   └── xdg.py
+│       └── ui/
+│           ├── __init__.py
+│           ├── delegate.py
+│           ├── loader.py
+│           ├── main_window.py
+│           └── style.py
+└── tests/
+    ├── conftest.py
+    ├── test_discovery.py
+    ├── test_launcher.py
+    ├── test_search.py
+    ├── test_settings.py
+    ├── test_state.py
+    ├── test_style.py
+    └── test_xdg.py
+```

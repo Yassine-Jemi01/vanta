@@ -1,0 +1,2 @@
+# Runtime dependency (see pyproject.toml).
+PyQt5>=5.15.9

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta
+GenericName=Application Launcher
+Comment=Search and launch installed applications
+Exec=vanta
+Icon=system-search
+Terminal=false
+Categories=Utility;
+Keywords=launcher;search;applications;desktop;
+StartupNotify=true
+StartupWMClass=Vanta
