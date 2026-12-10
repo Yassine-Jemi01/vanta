@@ -19,10 +19,9 @@ favorites/recent list, and launches applications without invoking a shell.
 - Linux desktop session
 - Python 3.10+
 - PyQt5 5.15+
-- `gtk-launch` is recommended for complete desktop-entry launch semantics.
-  If unavailable, Vanta safely parses the `Exec` field and launches it without
-  a shell. D-Bus-activatable applications fall back to `gio`, and entries
-  requiring a terminal need `gtk-launch` or `$TERMINAL`.
+- Regular applications launch directly from their desktop-entry `Exec` field
+  to avoid an unnecessary launcher-process delay. D-Bus-activatable and
+  terminal applications retain their desktop-integration launch path.
 
 ## Install and run
 
@@ -61,6 +60,11 @@ system Python environment.
 | `Ctrl+Q` | Close Vanta |
 
 Right-click an application to toggle its favorite status.
+
+On GNOME, open **Settings → Enable global shortcut** in Vanta's menu once to
+register `Ctrl+Alt+Space` as a system-wide shortcut. Other desktop environments
+can configure a shortcut for the installed **Vanta** application from their
+Keyboard Shortcuts settings.
 
 ## Favorites and recent apps
 
@@ -154,11 +158,13 @@ vanta/
 │       │   ├── models.py
 │       │   ├── search.py
 │       │   ├── settings.py
+│       │   ├── shortcuts.py
 │       │   ├── state.py
 │       │   └── xdg.py
 │       └── ui/
 │           ├── __init__.py
 │           ├── delegate.py
+│           ├── icons.py
 │           ├── loader.py
 │           ├── main_window.py
 │           └── style.py
