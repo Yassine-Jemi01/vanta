@@ -41,6 +41,7 @@ from vanta.core.launcher import ApplicationLauncher, LaunchError
 from vanta.core.models import DesktopApplication
 from vanta.core.settings import SettingsStore
 from vanta.core.state import LauncherState
+from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
 from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
 from vanta.ui.loader import ApplicationLoader
 from vanta.ui.icons import application_icon
@@ -190,9 +191,25 @@ class MainWindow(QMainWindow):
         reload_style.triggered.connect(self.reload_style)
         self.menu.addAction(edit_style)
         self.menu.addAction(reload_style)
+        self.menu.addSeparator()
+        global_shortcut = QAction("Enable global shortcut (Ctrl+Alt+Space)", self)
+        global_shortcut.triggered.connect(self._enable_global_shortcut)
+        self.menu.addAction(global_shortcut)
 
     def _show_menu(self) -> None:
         self.menu.exec_(self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft()))
+
+    def _enable_global_shortcut(self) -> None:
+        try:
+            shortcut = configure_gnome_shortcut()
+        except ShortcutError as exc:
+            QMessageBox.information(self, "Global shortcut", str(exc))
+            return
+        QMessageBox.information(
+            self,
+            "Global shortcut enabled",
+            f"Vanta can now be opened from anywhere with {shortcut}.",
+        )
 
     def _center_on_screen(self) -> None:
         screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
