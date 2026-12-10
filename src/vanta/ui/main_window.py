@@ -43,6 +43,7 @@ from vanta.core.settings import SettingsStore
 from vanta.core.state import LauncherState
 from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
 from vanta.ui.loader import ApplicationLoader
+from vanta.ui.icons import application_icon
 from vanta.ui.style import ensure_user_stylesheet, load_stylesheet
 
 
@@ -273,11 +274,8 @@ class MainWindow(QMainWindow):
         self.model.appendRow(item)
 
     def _append_application(self, application: DesktopApplication) -> None:
-        icon = QIcon.fromTheme(application.icon) if application.icon else QIcon()
-        if icon.isNull() and application.icon:
-            icon = QIcon(application.icon)
-        if icon.isNull():
-            icon = self.style().standardIcon(QStyle.SP_DesktopIcon)
+        fallback = self.style().standardIcon(QStyle.SP_DesktopIcon)
+        icon = application_icon(application.icon, fallback)
 
         item = QStandardItem(icon, application.name)
         item.setData("application", KIND_ROLE)
