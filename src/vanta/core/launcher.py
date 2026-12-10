@@ -63,14 +63,11 @@ def build_argv(application: DesktopApplication) -> list[str]:
 
 
 class ApplicationLauncher:
-    """Start desktop applications directly; shell=True is never used."""
+    """Start applications directly; use desktop launchers only when required."""
 
     def launch(self, application: DesktopApplication) -> int:
-        gtk_launch = shutil.which("gtk-launch")
-        if gtk_launch:
-            app_id = application.desktop_id.removesuffix(".desktop")
-            return self._spawn([gtk_launch, app_id], application)
-
+        # D-Bus entries may intentionally omit Exec. Keep the activation path
+        # for those entries, but do not add gtk-launch overhead to normal apps.
         if application.dbus_activatable:
             gio = shutil.which("gio")
             if gio:
@@ -78,6 +75,11 @@ class ApplicationLauncher:
                     [gio, "launch", str(application.desktop_file)],
                     application,
                 )
+
+            gtk_launch = shutil.which("gtk-launch")
+            if gtk_launch:
+                app_id = application.desktop_id.removesuffix(".desktop")
+                return self._spawn([gtk_launch, app_id], application)
 
         argv = build_argv(application)
 
