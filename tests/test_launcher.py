@@ -4,7 +4,7 @@ import pytest
 
 from vanta.core import launcher as launcher_module
 from vanta.core.launcher import ApplicationLauncher, LaunchError, build_argv
-from vanta.core.models import DesktopApplication
+from vanta.core.models import DesktopAction, DesktopApplication
 
 
 def make_app(exec_line, **overrides):
@@ -157,3 +157,33 @@ def test_regular_application_bypasses_gtk_launch(monkeypatch):
 
     assert ApplicationLauncher().launch(application) == 9876
     assert calls["argv"] == ["/usr/bin/example-app"]
+
+
+def test_desktop_action_runs_its_own_exec_instead_of_gtk_launch(monkeypatch):
+    application = make_app("/usr/bin/firefox")
+    action = DesktopAction(
+        action_id="NewWindow",
+        name="New Window",
+        exec_line="/usr/bin/firefox --new-window",
+        terminal=True,
+    )
+    monkeypatch.setenv("TERMINAL", "xterm -e")
+    calls = {"which": [], "argv": None}
+
+    class Process:
+        pid = 1234
+
+    def which(name):
+        calls["which"].append(name)
+        return "/usr/bin/gtk-launch" if name == "gtk-launch" else None
+
+    def spawn(argv, **_kwargs):
+        calls["argv"] = argv
+        return Process()
+
+    monkeypatch.setattr(launcher_module.shutil, "which", which)
+    monkeypatch.setattr(launcher_module.subprocess, "Popen", spawn)
+
+    assert ApplicationLauncher().launch_action(application, action) == 1234
+    assert calls["argv"] == ["xterm", "-e", "/usr/bin/firefox", "--new-window"]
+    assert "gtk-launch" not in calls["which"]

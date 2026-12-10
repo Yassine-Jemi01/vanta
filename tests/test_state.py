@@ -66,3 +66,23 @@ def test_settings_write_failure_does_not_crash(monkeypatch, tmp_path):
 
     monkeypatch.setattr(store, "save", fail)
     assert state.toggle_favorite("a.desktop") is True
+
+
+def test_recent_launches_boost_matching_application_rank(tmp_path):
+    state = LauncherState(SettingsStore(tmp_path / "settings.json"))
+    first = make_app("terminal.desktop", "Terminal")
+    second = make_app("termite.desktop", "Termite")
+    state.set_applications([first, second])
+
+    assert [item.application.name for item in state.search("term")] == ["Terminal", "Termite"]
+    state.record_launch("termite.desktop")
+    assert [item.application.name for item in state.search("term")][0] == "Termite"
+
+
+def test_theme_preference_is_persisted(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    state = LauncherState(store)
+    assert state.theme == "system"
+    assert state.set_theme("light") is True
+    assert state.set_theme("light") is False
+    assert SettingsStore(store.path).load()["theme"] == "light"

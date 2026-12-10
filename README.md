@@ -10,7 +10,11 @@ favorites/recent list, and launches applications without invoking a shell.
 - Favorites and recent launches stay in the user's local XDG config directory.
 - Application discovery follows XDG application directories.
 - Search covers names, generic names, keywords, categories, comments, and
-  `Exec` lines.
+  `Exec` lines, with bounded typo correction and subsequence matching.
+- Recent launches and favorites gently influence result ordering.
+- Standard `.desktop` launch actions are available from an application's
+  right-click menu.
+- Appearance can follow the desktop theme or be set to Dark or Light.
 - User styling is supported with a local Qt Style Sheet (`.qss`).
 - Licensed under the GNU General Public License version 3 (GPL-3.0-only).
 
@@ -68,7 +72,8 @@ Keyboard Shortcuts settings.
 
 ## Favorites and recent apps
 
-Vanta stores only favorite desktop IDs and recently launched desktop IDs in:
+Vanta stores favorite desktop IDs, recently launched desktop IDs, and the
+appearance preference in:
 
 ```text
 $XDG_CONFIG_HOME/vanta/settings.json
@@ -76,9 +81,15 @@ $XDG_CONFIG_HOME/vanta/settings.json
 
 When `XDG_CONFIG_HOME` is not set, this defaults to `~/.config/vanta/settings.json`.
 No application names, keystrokes, search queries, timing data, or network
-events are collected.
+events are collected. Version 1 settings are migrated automatically when
+Vanta next saves its settings.
 
-## Custom appearance
+## Appearance and custom styling
+
+Choose **Settings → Appearance** to select **Follow system**, **Dark**, or
+**Light**. Follow system reads the XDG Desktop Portal appearance preference
+when the portal is available, and otherwise keeps the native Qt desktop
+palette. The current Qt highlight color is used as Vanta's accent.
 
 Choose **Settings → Edit custom style** to create and open:
 
@@ -90,6 +101,8 @@ The file is only created when you first edit it, so the built-in style can
 keep improving until you opt in to customization.
 The file uses **Qt Style Sheets (QSS)**, which style native Qt widgets; it is
 not a web page and does not load HTML, CSS in a browser, or JavaScript.
+Custom rules are layered over the active theme, so explicit user overrides
+take precedence. The untouched starter template does not disable system colors.
 Use **Settings → Reload style** after saving changes.
 
 The default style is intentionally small. The surface, search field, list,

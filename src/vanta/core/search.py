@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -46,6 +46,63 @@ def _subsequence_score(query: str, candidate: str) -> float:
     return max(0.0, score)
 
 
+def _damerau_levenshtein(left: str, right: str, maximum: int) -> int | None:
+    """Return edit distance, including adjacent transpositions, within a small bound."""
+    if abs(len(left) - len(right)) > maximum:
+        return None
+    if left == right:
+        return 0
+
+    rows = len(left) + 1
+    columns = len(right) + 1
+    distances = [[0] * columns for _ in range(rows)]
+
+    for row in range(rows):
+        distances[row][0] = row
+    for column in range(columns):
+        distances[0][column] = column
+
+    for row in range(1, rows):
+        for column in range(1, columns):
+            cost = 0 if left[row - 1] == right[column - 1] else 1
+            distances[row][column] = min(
+                distances[row - 1][column] + 1,
+                distances[row][column - 1] + 1,
+                distances[row - 1][column - 1] + cost,
+            )
+            if (
+                row > 1
+                and column > 1
+                and left[row - 1] == right[column - 2]
+                and left[row - 2] == right[column - 1]
+            ):
+                distances[row][column] = min(
+                    distances[row][column],
+                    distances[row - 2][column - 2] + 1,
+                )
+
+    distance = distances[-1][-1]
+    return distance if distance <= maximum else None
+
+
+def _typo_score(query: str, candidate: str) -> float:
+    if len(query) < 3:
+        return 0.0
+
+    maximum = 1 if len(query) <= 5 else 2 if len(query) <= 10 else 3
+    best = 0.0
+    for word in candidate.split():
+        distance = _damerau_levenshtein(query, word, maximum)
+        if distance is None:
+            continue
+        length_difference = abs(len(query) - len(word))
+        score = 620.0 - distance * 110.0 - length_difference * 7.0
+        if word.startswith(query[:1]):
+            score += 12.0
+        best = max(best, score)
+    return best
+
+
 def _field_score(query: str, candidate: str) -> float:
     if not candidate:
         return 0.0
@@ -58,6 +115,10 @@ def _field_score(query: str, candidate: str) -> float:
         return 820.0
     if query in candidate:
         return 720.0
+
+    typo = _typo_score(query, candidate)
+    if typo:
+        return typo
     return _subsequence_score(query, candidate)
 
 
@@ -99,13 +160,20 @@ class SearchEngine:
             }
             self._indexed.append((app, fields))
 
-    def search(self, query: str, limit: int = 12) -> list[SearchResult]:
+    def search(
+        self,
+        query: str,
+        limit: int = 12,
+        *,
+        boosts: Mapping[str, float] | None = None,
+    ) -> list[SearchResult]:
         normalized_query = normalize(query)
         if not normalized_query or limit <= 0:
             return []
 
         terms = normalized_query.split()
         ranked: list[SearchResult] = []
+        ranking_boosts = boosts or {}
 
         for app, fields in self._indexed:
             total = 0.0
@@ -127,7 +195,9 @@ class SearchEngine:
                 total += best
 
             if matched:
-                ranked.append(SearchResult(app, total / len(terms)))
+                score = total / len(terms)
+                score += max(0.0, ranking_boosts.get(app.desktop_id, 0.0))
+                ranked.append(SearchResult(app, score))
 
         ranked.sort(
             key=lambda result: (

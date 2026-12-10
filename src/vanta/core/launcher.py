@@ -5,9 +5,10 @@ import re
 import shlex
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
-from .models import DesktopApplication
+from .models import DesktopAction, DesktopApplication
 
 _FIELD_CODE_RE = re.compile(r"%(.)")
 _IGNORED_FIELD_CODES = frozenset("fFuUdDnNvVm")
@@ -83,6 +84,25 @@ class ApplicationLauncher:
                 app_id = application.desktop_id.removesuffix(".desktop")
                 return self._spawn([gtk_launch, app_id], application)
 
+        return self._launch_exec(application)
+
+    def launch_action(
+        self,
+        application: DesktopApplication,
+        action: DesktopAction,
+    ) -> int:
+        """Run a Desktop Action's own Exec line, never the parent desktop entry."""
+        target = replace(
+            application,
+            name=action.name,
+            exec_line=action.exec_line,
+            icon=action.icon or application.icon,
+            terminal=action.terminal,
+            dbus_activatable=False,
+        )
+        return self._launch_exec(target)
+
+    def _launch_exec(self, application: DesktopApplication) -> int:
         argv = build_argv(application)
 
         if application.terminal:

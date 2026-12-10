@@ -4,8 +4,8 @@ import logging
 from collections.abc import Iterable
 
 from .models import DesktopApplication
-from .search import SearchEngine
-from .settings import SettingsStore
+from .search import SearchEngine, SearchResult
+from .settings import SettingsStore, THEME_MODES
 
 LOGGER = logging.getLogger(__name__)
 
@@ -20,6 +20,7 @@ class LauncherState:
         persisted = store.load()
         self.favorites = persisted["favorites"]
         self.recent = persisted["recent"]
+        self.theme = persisted["theme"]
         self.applications: tuple[DesktopApplication, ...] = ()
         self.by_id: dict[str, DesktopApplication] = {}
         self.search_engine = SearchEngine()
@@ -31,6 +32,22 @@ class LauncherState:
         self.applications = tuple(applications)
         self.by_id = {app.desktop_id: app for app in self.applications}
         self.search_engine.set_applications(self.applications)
+
+    def search(self, query: str, limit: int = 12) -> list[SearchResult]:
+        """Search apps while gently preferring favorites and recent launches."""
+        boosts: dict[str, float] = {}
+        for rank, desktop_id in enumerate(self.recent):
+            boosts[desktop_id] = max(boosts.get(desktop_id, 0.0), 30.0 - rank * 1.5)
+        for desktop_id in self.favorites:
+            boosts[desktop_id] = max(boosts.get(desktop_id, 0.0), 18.0)
+        return self.search_engine.search(query, limit, boosts=boosts)
+
+    def set_theme(self, theme: str) -> bool:
+        if not isinstance(theme, str) or theme not in THEME_MODES or theme == self.theme:
+            return False
+        self.theme = theme
+        self._save()
+        return True
 
     def toggle_favorite(self, desktop_id: str) -> bool:
         if desktop_id not in self.by_id:
@@ -68,7 +85,7 @@ class LauncherState:
 
     def _save(self) -> None:
         try:
-            self.store.save(self.favorites, self.recent)
+            self.store.save(self.favorites, self.recent, self.theme)
         except OSError as exc:
             LOGGER.warning(
                 "Cannot save Vanta settings at %s: %s",

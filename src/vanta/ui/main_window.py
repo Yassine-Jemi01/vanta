@@ -14,13 +14,14 @@ from PyQt5.QtGui import (
     QCloseEvent,
     QCursor,
     QDesktopServices,
-    QIcon,
     QKeySequence,
+    QPalette,
     QStandardItem,
     QStandardItemModel,
 )
 from PyQt5.QtWidgets import (
     QAction,
+    QActionGroup,
     QApplication,
     QFrame,
     QHBoxLayout,
@@ -38,14 +39,14 @@ from PyQt5.QtWidgets import (
 )
 
 from vanta.core.launcher import ApplicationLauncher, LaunchError
-from vanta.core.models import DesktopApplication
+from vanta.core.models import DesktopAction, DesktopApplication
 from vanta.core.settings import SettingsStore
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
 from vanta.core.state import LauncherState
 from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
 from vanta.ui.icons import application_icon
 from vanta.ui.loader import ApplicationLoader
-from vanta.ui.style import ensure_user_stylesheet, load_stylesheet
+from vanta.ui.style import apply_theme, ensure_user_stylesheet, load_stylesheet
 
 
 class MainWindow(QMainWindow):
@@ -61,7 +62,11 @@ class MainWindow(QMainWindow):
         self.resize(660, 510)
         self.setMinimumSize(480, 360)
 
+        self._qt_application = QApplication.instance()
+        self._system_palette = QPalette(self._qt_application.palette())
         self.state = LauncherState(SettingsStore())
+        apply_theme(self._qt_application, self.state.theme, self._system_palette)
+
         self.launcher = ApplicationLauncher()
         self.loader: ApplicationLoader | None = None
         self._drag_position = None
@@ -185,6 +190,28 @@ class MainWindow(QMainWindow):
 
     def _build_menu(self) -> None:
         self.menu = QMenu(self)
+
+        appearance_menu = self.menu.addMenu("Appearance")
+        self._theme_action_group = QActionGroup(self)
+        self._theme_action_group.setExclusive(True)
+        self._theme_actions: dict[str, QAction] = {}
+
+        for mode, label in (
+            ("system", "Follow system"),
+            ("dark", "Dark"),
+            ("light", "Light"),
+        ):
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setChecked(self.state.theme == mode)
+            self._theme_action_group.addAction(action)
+            appearance_menu.addAction(action)
+            action.triggered.connect(
+                lambda _checked=False, selected=mode: self._set_theme(selected)
+            )
+            self._theme_actions[mode] = action
+
+        self.menu.addSeparator()
         edit_style = QAction("Edit custom style", self)
         edit_style.triggered.connect(self._open_custom_style)
         reload_style = QAction("Reload style", self)
@@ -195,6 +222,13 @@ class MainWindow(QMainWindow):
         global_shortcut = QAction("Enable global shortcut (Ctrl+Alt+Space)", self)
         global_shortcut.triggered.connect(self._enable_global_shortcut)
         self.menu.addAction(global_shortcut)
+
+    def _set_theme(self, theme: str) -> None:
+        self.state.set_theme(theme)
+        apply_theme(self._qt_application, theme, self._system_palette)
+        for mode, action in self._theme_actions.items():
+            action.setChecked(mode == theme)
+        self.reload_style()
 
     def _show_menu(self) -> None:
         self.menu.exec_(self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft()))
@@ -250,7 +284,7 @@ class MainWindow(QMainWindow):
 
         if normalized:
             self._append_header("RESULTS")
-            results = self.state.search_engine.search(
+            results = self.state.search(
                 normalized,
                 limit=self.MAX_RESULTS,
             )
@@ -367,6 +401,19 @@ class MainWindow(QMainWindow):
         self.state.record_launch(application.desktop_id)
         self.close()
 
+    def _launch_desktop_action(
+        self,
+        application: DesktopApplication,
+        desktop_action: DesktopAction,
+    ) -> None:
+        try:
+            self.launcher.launch_action(application, desktop_action)
+        except LaunchError as exc:
+            QMessageBox.warning(self, "Could not launch application action", str(exc))
+            return
+        self.state.record_launch(application.desktop_id)
+        self.close()
+
     def _launch_index(self, index: QModelIndex) -> None:
         if index.isValid() and index.data(KIND_ROLE) == "application":
             self._set_current_index(index)
@@ -389,12 +436,29 @@ class MainWindow(QMainWindow):
         if application is None:
             return
         self._set_current_index(index)
+
         is_favorite = application.desktop_id in self.state.favorites
         action_text = "Remove from favorites" if is_favorite else "Add to favorites"
         menu = QMenu(self)
-        action = menu.addAction(action_text)
-        if menu.exec_(self.results.viewport().mapToGlobal(position)) == action:
+        favorite_action = menu.addAction(action_text)
+        desktop_actions: dict[QAction, DesktopAction] = {}
+
+        if application.actions:
+            menu.addSeparator()
+            actions_menu = menu.addMenu("Launch action")
+            fallback = self.style().standardIcon(QStyle.SP_DesktopIcon)
+            for desktop_action in application.actions:
+                action = QAction(desktop_action.name, actions_menu)
+                if desktop_action.icon:
+                    action.setIcon(application_icon(desktop_action.icon, fallback))
+                actions_menu.addAction(action)
+                desktop_actions[action] = desktop_action
+
+        selected_action = menu.exec_(self.results.viewport().mapToGlobal(position))
+        if selected_action == favorite_action:
             self._toggle_selected_favorite()
+        elif selected_action in desktop_actions:
+            self._launch_desktop_action(application, desktop_actions[selected_action])
 
     def _escape(self) -> None:
         if self.search_input.text():
@@ -420,7 +484,7 @@ class MainWindow(QMainWindow):
             )
 
     def reload_style(self) -> None:
-        self.setStyleSheet(load_stylesheet())
+        self.setStyleSheet(load_stylesheet(palette=QApplication.palette()))
 
     def _update_clock(self) -> None:
         self.clock_label.setText(datetime.now().strftime("◷  %H:%M"))

@@ -8,7 +8,7 @@ import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from .models import DesktopApplication
+from .models import DesktopAction, DesktopApplication
 from .xdg import application_dirs, current_desktops
 
 LOGGER = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ _ESCAPE_MAP = {
 
 
 def _unescape(value: str) -> str:
-    """Decode Desktop Entry escapes in a single pass (``\\\\n`` is not a newline)."""
+    """Decode Desktop Entry escapes in a single pass."""
     if "\\" not in value:
         return value
     return _ESCAPE_RE.sub(lambda match: _ESCAPE_MAP[match.group(1)], value)
@@ -185,6 +185,34 @@ class ApplicationDiscovery:
             key=lambda item: (item.name.casefold(), item.desktop_id),
         )
 
+    def _desktop_actions(
+        self,
+        parser: configparser.ConfigParser,
+        entry: configparser.SectionProxy,
+    ) -> tuple[DesktopAction, ...]:
+        actions: list[DesktopAction] = []
+        for action_id in _semicolon_list(entry.get("Actions")):
+            section_name = f"Desktop Action {action_id}"
+            if not parser.has_section(section_name):
+                continue
+
+            section = parser[section_name]
+            name = _localized(section, "Name", self.locales)
+            exec_line = section.get("Exec", "").strip()
+            if not name or not exec_line:
+                continue
+
+            actions.append(
+                DesktopAction(
+                    action_id=action_id,
+                    name=name,
+                    exec_line=exec_line,
+                    icon=_unescape(section.get("Icon", "")).strip(),
+                    terminal=_boolean(section.get("Terminal", entry.get("Terminal"))),
+                )
+            )
+        return tuple(actions)
+
     def _parse(self, path: Path, desktop_id: str) -> DesktopApplication | None:
         parser = configparser.ConfigParser(
             interpolation=None,
@@ -244,4 +272,5 @@ class ApplicationDiscovery:
             terminal=_boolean(entry.get("Terminal")),
             dbus_activatable=dbus_activatable,
             working_directory=_unescape(entry.get("Path", "")).strip(),
+            actions=self._desktop_actions(parser, entry),
         )

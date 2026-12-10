@@ -5,6 +5,11 @@ from pathlib import Path
 
 from PyQt5.QtGui import QColor, QPalette
 
+try:
+    from PyQt5 import QtDBus
+except ImportError:
+    QtDBus = None
+
 from vanta.core.xdg import config_home
 
 DEFAULT_QSS = r"""
@@ -114,6 +119,235 @@ QLabel#footer {
 """
 
 
+def _portal_color_scheme() -> int | None:
+    """Read the standardized desktop appearance preference, when available."""
+    if QtDBus is None:
+        return None
+
+    connection = QtDBus.QDBusConnection.sessionBus()
+    if not connection.isConnected():
+        return None
+
+    interface = QtDBus.QDBusInterface(
+        "org.freedesktop.portal.Desktop",
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Settings",
+        connection,
+    )
+    if not interface.isValid():
+        return None
+
+    reply = interface.call(
+        "Read",
+        "org.freedesktop.appearance",
+        "color-scheme",
+    )
+    if reply.type() == QtDBus.QDBusMessage.ErrorMessage:
+        return None
+
+    arguments = reply.arguments()
+    if not arguments:
+        return None
+
+    value = arguments[0]
+    if isinstance(value, QtDBus.QDBusVariant):
+        value = value.variant()
+    try:
+        scheme = int(value)
+    except (TypeError, ValueError):
+        return None
+    return scheme if scheme in {0, 1, 2} else 0
+
+
+def _palette_for_scheme(scheme: str, accent: QColor) -> QPalette:
+    palette = QPalette()
+    if scheme == "dark":
+        colors = {
+            QPalette.Window: "#101116",
+            QPalette.WindowText: "#edf0f5",
+            QPalette.Base: "#0c0e13",
+            QPalette.AlternateBase: "#171a21",
+            QPalette.Text: "#edf0f5",
+            QPalette.Button: "#171a21",
+            QPalette.ButtonText: "#edf0f5",
+            QPalette.ToolTipBase: "#171a21",
+            QPalette.ToolTipText: "#edf0f5",
+            QPalette.PlaceholderText: "#858c99",
+        }
+        disabled = "#777f8e"
+    else:
+        colors = {
+            QPalette.Window: "#f3f4f7",
+            QPalette.WindowText: "#20232b",
+            QPalette.Base: "#ffffff",
+            QPalette.AlternateBase: "#e9ebf0",
+            QPalette.Text: "#20232b",
+            QPalette.Button: "#e9ebf0",
+            QPalette.ButtonText: "#20232b",
+            QPalette.ToolTipBase: "#ffffff",
+            QPalette.ToolTipText: "#20232b",
+            QPalette.PlaceholderText: "#737986",
+        }
+        disabled = "#8b909b"
+
+    for role, value in colors.items():
+        palette.setColor(role, QColor(value))
+    palette.setColor(QPalette.Highlight, accent)
+    palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+    palette.setColor(QPalette.Link, accent)
+    palette.setColor(QPalette.Disabled, QPalette.Text, QColor(disabled))
+    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor(disabled))
+    return palette
+
+
+def apply_theme(application, mode: str, system_palette: QPalette | None = None) -> QPalette:
+    """Apply a user-selected theme, using the XDG portal for system preference."""
+    source = QPalette(system_palette if system_palette is not None else application.palette())
+    if mode == "system":
+        portal_scheme = _portal_color_scheme()
+        if portal_scheme == 1:
+            palette = _palette_for_scheme("dark", source.color(QPalette.Highlight))
+        elif portal_scheme == 2:
+            palette = _palette_for_scheme("light", source.color(QPalette.Highlight))
+        else:
+            palette = source
+    elif mode in {"dark", "light"}:
+        palette = _palette_for_scheme(mode, source.color(QPalette.Highlight))
+    else:
+        palette = source
+
+    application.setPalette(palette)
+    return palette
+
+
+def stylesheet_from_palette(palette: QPalette) -> str:
+    """Build the native Qt stylesheet from the active application palette."""
+    window = palette.color(QPalette.Window)
+    surface = palette.color(QPalette.AlternateBase)
+    base = palette.color(QPalette.Base)
+    text = palette.color(QPalette.WindowText)
+    muted = palette.color(QPalette.Disabled, QPalette.WindowText)
+    placeholder = palette.color(QPalette.PlaceholderText)
+    accent = palette.color(QPalette.Highlight)
+    dark = window.lightness() < 128
+
+    border = window.lighter(135) if dark else window.darker(112)
+    hover = surface.lighter(120) if dark else surface.darker(104)
+
+    selection = QColor(accent)
+    selection.setAlpha(62)
+    selection_css = (
+        f"rgba({selection.red()}, {selection.green()}, "
+        f"{selection.blue()}, {selection.alphaF():.2f})"
+    )
+
+    return f"""
+QMainWindow {{
+    background: transparent;
+}}
+
+QFrame#surface {{
+    background: {surface.name()};
+    border: 1px solid {border.name()};
+    border-radius: 10px;
+}}
+
+QLineEdit#searchInput {{
+    background: {base.name()};
+    color: {text.name()};
+    border: none;
+    border-bottom: 1px solid {border.name()};
+    padding: 17px 16px;
+    selection-background-color: {accent.name()};
+    font-size: 15px;
+}}
+
+QLineEdit#searchInput:focus {{
+    border-bottom: 1px solid {accent.name()};
+}}
+
+QToolButton#menuButton {{
+    color: {muted.name()};
+    background: transparent;
+    border: none;
+    font-size: 20px;
+}}
+
+QToolButton#menuButton:hover {{
+    color: {text.name()};
+    background: {hover.name()};
+    border-radius: 6px;
+}}
+
+QListView#results {{
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 3px 8px;
+}}
+
+QListView#results::item {{
+    border: none;
+    padding: 0;
+}}
+
+QListView#results::item:selected {{
+    background: {selection_css};
+    border-radius: 7px;
+    border-left: 2px solid {accent.name()};
+}}
+
+QScrollBar:vertical {{
+    background: transparent;
+    width: 5px;
+    margin: 4px 2px;
+}}
+
+QScrollBar::handle:vertical {{
+    background: {border.name()};
+    min-height: 22px;
+    border-radius: 2px;
+}}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {{
+    height: 0;
+}}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {{
+    background: transparent;
+}}
+
+QMenu {{
+    background: {surface.name()};
+    color: {text.name()};
+    border: 1px solid {border.name()};
+    padding: 5px;
+}}
+
+QMenu::item {{
+    padding: 7px 25px;
+    border-radius: 5px;
+}}
+
+QMenu::item:selected {{
+    background: {hover.name()};
+}}
+
+QFrame#footerSeparator {{
+    background: {border.name()};
+    border: none;
+}}
+
+QLabel#footer {{
+    color: {placeholder.name() or muted.name()};
+    background: transparent;
+    font-size: 10px;
+}}
+""".strip()
+
+
 def stylesheet_path(
     environ: Mapping[str, str] | None = None,
 ) -> Path:
@@ -136,31 +370,20 @@ def ensure_user_stylesheet(
 
 def load_stylesheet(
     environ: Mapping[str, str] | None = None,
+    palette: QPalette | None = None,
 ) -> str:
+    base = stylesheet_from_palette(palette) if palette is not None else DEFAULT_QSS
     path = stylesheet_path(environ)
     if not path.exists():
-        return DEFAULT_QSS
+        return base
     try:
-        return path.read_text(encoding="utf-8")
+        custom = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
-        return DEFAULT_QSS
-
-
-def apply_base_palette(application) -> None:
-    palette = QPalette()
-    palette.setColor(QPalette.Window, QColor("#101116"))
-    palette.setColor(QPalette.WindowText, QColor("#edf0f5"))
-    palette.setColor(QPalette.Base, QColor("#0c0e13"))
-    palette.setColor(QPalette.AlternateBase, QColor("#171a21"))
-    palette.setColor(QPalette.Text, QColor("#edf0f5"))
-    palette.setColor(QPalette.Button, QColor("#171a21"))
-    palette.setColor(QPalette.ButtonText, QColor("#edf0f5"))
-    palette.setColor(QPalette.Highlight, QColor("#28334a"))
-    palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
-    palette.setColor(QPalette.PlaceholderText, QColor("#777f8e"))
-    palette.setColor(QPalette.ToolTipBase, QColor("#171a21"))
-    palette.setColor(QPalette.ToolTipText, QColor("#edf0f5"))
-    palette.setColor(QPalette.Link, QColor("#91a6d3"))
-    palette.setColor(QPalette.Disabled, QPalette.Text, QColor("#6b7280"))
-    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#6b7280"))
-    application.setPalette(palette)
+        return base
+    if palette is None:
+        return custom
+    # The starter stylesheet mirrors the old built-in dark theme. Ignore it
+    # until the user actually edits it so "Follow system" remains effective.
+    if custom.strip() == DEFAULT_QSS.strip():
+        return base
+    return f"{base}\n\n/* User custom overrides */\n{custom}"

@@ -34,6 +34,32 @@ def test_discovers_application_entry(tmp_path):
     assert apps[0].icon == "accessories-text-editor"
 
 
+def test_desktop_actions_are_read_in_declared_order_and_localized(tmp_path):
+    root = tmp_path / "applications"
+    body = (
+        entry(
+            "Firefox",
+            Actions="NewWindow;Private;",
+        )
+        + "\n\n[Desktop Action NewWindow]\n"
+        + "Name=New Window\nExec=firefox --new-window\nIcon=window-new\n"
+        + "\n[Desktop Action Private]\n"
+        + "Name=Private Window\nName[fr]=Fenêtre privée\n"
+        + "Exec=firefox --private-window\nTerminal=true\n"
+        + "\n[Desktop Action NotListed]\n"
+        + "Name=Not Listed\nExec=firefox --not-listed\n"
+    )
+    write_desktop(root, "firefox.desktop", body)
+    apps = ApplicationDiscovery([root], environ={}, language="fr_FR.UTF-8").discover()
+
+    assert len(apps) == 1
+    assert [action.action_id for action in apps[0].actions] == ["NewWindow", "Private"]
+    assert apps[0].actions[0].name == "New Window"
+    assert apps[0].actions[0].icon == "window-new"
+    assert apps[0].actions[1].name == "Fenêtre privée"
+    assert apps[0].actions[1].terminal is True
+
+
 def test_hidden_user_entry_masks_system_entry(tmp_path):
     user = tmp_path / "user"
     system = tmp_path / "system"

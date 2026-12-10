@@ -84,3 +84,17 @@ def test_categories_are_searchable():
     item = app("Control Center", categories=("Settings", "System"))
     results = SearchEngine([item]).search("settings")
     assert results and results[0].application is item
+
+
+def test_typo_tolerance_finds_a_missing_character():
+    engine = SearchEngine([app("Firefox"), app("Files"), app("Terminal")])
+    results = engine.search("firefx")
+    assert results
+    assert results[0].application.name == "Firefox"
+
+
+def test_typo_tolerance_handles_adjacent_transposition():
+    engine = SearchEngine([app("Firefox"), app("Files"), app("Terminal")])
+    results = engine.search("fireofx")
+    assert results
+    assert results[0].application.name == "Firefox"

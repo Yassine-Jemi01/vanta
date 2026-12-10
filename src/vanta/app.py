@@ -12,7 +12,6 @@ from PyQt5.QtWidgets import QApplication, QStyle
 
 from vanta import __version__
 from vanta.ui.main_window import MainWindow
-from vanta.ui.style import apply_base_palette
 
 
 def _parse_arguments(arguments: Sequence[str]) -> None:
@@ -69,7 +68,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     application.setOrganizationName("Vanta")
     application.setDesktopFileName("vanta")
     application.setWindowIcon(_application_icon(application))
-    apply_base_palette(application)
 
     window = MainWindow()
     window.show()
