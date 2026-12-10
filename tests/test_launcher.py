@@ -175,7 +175,10 @@ def test_desktop_action_runs_its_own_exec_instead_of_gtk_launch(monkeypatch):
 
     def which(name):
         calls["which"].append(name)
-        return "/usr/bin/gtk-launch" if name == "gtk-launch" else None
+        return {
+            "gtk-launch": "/usr/bin/gtk-launch",
+            "xterm": "/usr/bin/xterm",
+        }.get(name)
 
     def spawn(argv, **_kwargs):
         calls["argv"] = argv

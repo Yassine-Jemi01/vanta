@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 
-
 SHORTCUT = "<Control><Alt>space"
 _ROOT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
 _LIST_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys"

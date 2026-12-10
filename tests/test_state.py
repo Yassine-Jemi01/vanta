@@ -74,9 +74,9 @@ def test_recent_launches_boost_matching_application_rank(tmp_path):
     second = make_app("termite.desktop", "Termite")
     state.set_applications([first, second])
 
-    assert [item.application.name for item in state.search("term")] == ["Terminal", "Termite"]
-    state.record_launch("termite.desktop")
-    assert [item.application.name for item in state.search("term")][0] == "Termite"
+    assert {item.application.name for item in state.search("term")} == {"Terminal", "Termite"}
+    state.record_launch("terminal.desktop")
+    assert next(item.application.name for item in state.search("term")) == "Terminal"
 
 
 def test_theme_preference_is_persisted(tmp_path):

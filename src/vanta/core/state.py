@@ -5,7 +5,7 @@ from collections.abc import Iterable
 
 from .models import DesktopApplication
 from .search import SearchEngine, SearchResult
-from .settings import SettingsStore, THEME_MODES
+from .settings import THEME_MODES, SettingsStore
 
 LOGGER = logging.getLogger(__name__)
 
