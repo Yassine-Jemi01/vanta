@@ -135,3 +135,25 @@ def test_working_directory_is_passed_to_direct_launch(monkeypatch):
     monkeypatch.setattr(launcher_module.subprocess, "Popen", spawn)
     ApplicationLauncher().launch(application)
     assert captured["kwargs"]["cwd"] == "/opt/work"
+
+
+def test_regular_application_bypasses_gtk_launch(monkeypatch):
+    application = make_app("/usr/bin/example-app")
+    calls = {}
+
+    class Process:
+        pid = 9876
+
+    def spawn(argv, **kwargs):
+        calls["argv"] = argv
+        return Process()
+
+    monkeypatch.setattr(launcher_module.subprocess, "Popen", spawn)
+    monkeypatch.setattr(
+        launcher_module.shutil,
+        "which",
+        lambda name: "/usr/bin/gtk-launch" if name == "gtk-launch" else None,
+    )
+
+    assert ApplicationLauncher().launch(application) == 9876
+    assert calls["argv"] == ["/usr/bin/example-app"]
