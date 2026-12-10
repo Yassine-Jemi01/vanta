@@ -53,13 +53,20 @@ def _resolve_icon_path(icon_name: str) -> str:
                 return str(direct)
 
         try:
-            for match in root.rglob("*"):
-                if not match.is_file() or match.suffix.lower() not in extensions:
+            # XDG themes use theme/size/category/icon.ext, including scalable/apps.
+            for theme in root.iterdir():
+                if not theme.is_dir():
                     continue
-                if match.stem.casefold() != stem.casefold():
-                    continue
-                if match.parent.name in _ICON_SUBDIRS:
-                    return str(match)
+                for size_dir in theme.iterdir():
+                    if not size_dir.is_dir():
+                        continue
+                    for category in size_dir.iterdir():
+                        if not category.is_dir() or category.name not in _ICON_SUBDIRS:
+                            continue
+                        for extension in extensions:
+                            match = category / f"{stem}{extension}"
+                            if match.is_file():
+                                return str(match)
         except OSError:
             continue
 
