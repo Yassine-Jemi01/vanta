@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from vanta.core.file_search import search_files
 
 
