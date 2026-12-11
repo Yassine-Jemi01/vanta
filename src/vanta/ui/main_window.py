@@ -43,12 +43,21 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from vanta.core.actions import SystemAction, SystemActionError, available_system_actions, launch_system_action
+from vanta.core.actions import (
+    SystemAction,
+    SystemActionError,
+    available_system_actions,
+    launch_system_action,
+)
 from vanta.core.calculator import evaluate_expression, format_result
-from vanta.core.clipboard import ClipboardEntry, ClipboardHistoryStore, set_clipboard_autostart
+from vanta.core.clipboard import (
+    ClipboardEntry,
+    ClipboardHistoryStore,
+    set_clipboard_autostart,
+)
 from vanta.core.file_search import FileSearchMatch
-from vanta.core.plugins import PluginManager, PluginMatch
 from vanta.core.launcher import ApplicationLauncher, LaunchError
+from vanta.core.plugins import PluginManager, PluginMatch
 from vanta.core.models import DesktopAction, DesktopApplication
 from vanta.core.settings import SettingsStore
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
@@ -248,7 +257,6 @@ class MainWindow(QMainWindow):
         self.menu.addAction(edit_style)
         self.menu.addAction(reload_style)
         self.menu.addSeparator()
-        self.menu.addSeparator()
         self.clipboard_toggle = QAction("Enable clipboard history (stores text locally)", self)
         self.clipboard_toggle.setCheckable(True)
         self.clipboard_toggle.setChecked(self.state.clipboard_history_enabled)
@@ -279,6 +287,11 @@ class MainWindow(QMainWindow):
         except (OSError, RuntimeError) as exc:
             self.state.set_clipboard_history_enabled(not enabled)
             self.clipboard_toggle.setChecked(not enabled)
+            if enabled:
+                try:
+                    set_clipboard_autostart(False)
+                except OSError:
+                    LOGGER.exception("Could not remove clipboard autostart entry")
             QMessageBox.warning(self, "Clipboard history", str(exc))
             return
 
@@ -430,8 +443,13 @@ class MainWindow(QMainWindow):
         needle = query.casefold()
         results = [
             action for action in actions
-            if not needle or needle in action.identifier or needle in action.title.casefold()
-            or needle in action.description.casefold()
+            if (
+                not needle
+                or needle in action.identifier
+                or needle in action.title.casefold()
+                or needle in action.description.casefold()
+                or any(needle in keyword for keyword in action.keywords)
+            )
         ]
         for action in results:
             self._append_system_action(action)
