@@ -20,4 +20,6 @@ class FileSearchWorker(QThread):
             self.query,
             cancelled=self.isInterruptionRequested,
         )
+        if self.isInterruptionRequested():
+            return
         self.results_ready.emit(self.query, matches, truncated)
