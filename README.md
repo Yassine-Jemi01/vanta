@@ -11,6 +11,8 @@ favorites/recent list, and launches applications without invoking a shell.
 - Application discovery follows XDG application directories.
 - Search covers names, generic names, keywords, categories, comments, and
   `Exec` lines, with bounded typo correction and subsequence matching.
+- Arithmetic expressions are evaluated locally in the search field; results can
+  be copied with Enter using a restricted parser (no `eval` or shell execution).
 - Recent launches and favorites gently influence result ordering.
 - Standard `.desktop` launch actions are available from an application's
   right-click menu.
@@ -57,7 +59,7 @@ system Python environment.
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Launch selected application |
+| `Enter` | Launch selected application or copy a calculator result |
 | `↑` / `↓` | Move through selectable entries |
 | `Ctrl+B` | Add or remove selected application from favorites |
 | `Esc` | Clear the query; press again to close |
@@ -69,6 +71,19 @@ On GNOME, open **Settings → Enable global shortcut** in Vanta's menu once to
 register `Ctrl+Alt+Space` as a system-wide shortcut. Other desktop environments
 can configure a shortcut for the installed **Vanta** application from their
 Keyboard Shortcuts settings.
+
+## Calculator
+
+Type an arithmetic expression directly into the search field:
+
+- `25 * 4` → `100`
+- `(12 + 8) / 4` → `5`
+- `2 ** 10` → `1024`
+
+Select the calculation result and press **Enter** to copy it to the clipboard.
+The calculator supports basic real-number arithmetic, parentheses, and unary
+`+` / `-`. It uses a restricted Python expression parser and does not execute
+function calls, names, imports, or shell commands.
 
 ## Favorites and recent apps
 
