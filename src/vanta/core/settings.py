@@ -12,7 +12,7 @@ from .xdg import config_home
 
 LOGGER = logging.getLogger(__name__)
 
-THEME_MODES = frozenset({"system", "dark", "light"})
+THEME_MODES = frozenset({"system", "dark", "black", "light"})
 
 
 class SettingsData(TypedDict):
