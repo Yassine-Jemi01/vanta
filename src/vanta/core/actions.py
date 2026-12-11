@@ -13,6 +13,7 @@ class SystemAction:
     title: str
     description: str
     command: tuple[str, ...]
+    keywords: tuple[str, ...] = ()
 
 
 class SystemActionError(RuntimeError):
@@ -31,10 +32,10 @@ def available_system_actions(
     }
 
     candidates = [
-        SystemAction("lock", "Lock screen", "Lock the current desktop session", ("loginctl", "lock-session")),
-        SystemAction("suspend", "Suspend", "Put the computer into sleep mode", ("systemctl", "suspend")),
-        SystemAction("reboot", "Restart", "Restart the computer", ("systemctl", "reboot")),
-        SystemAction("poweroff", "Shut down", "Power off the computer", ("systemctl", "poweroff")),
+        SystemAction("lock", "Lock screen", "Lock the current desktop session", ("loginctl", "lock-session"), ("screen", "lock")),
+        SystemAction("suspend", "Suspend", "Put the computer into sleep mode", ("systemctl", "suspend"), ("sleep", "sleep mode")),
+        SystemAction("reboot", "Restart", "Restart the computer", ("systemctl", "reboot"), ("restart", "reboot")),
+        SystemAction("poweroff", "Shut down", "Power off the computer", ("systemctl", "poweroff"), ("shutdown", "poweroff", "turn off")),
     ]
 
     logout: SystemAction | None = None
@@ -42,17 +43,20 @@ def available_system_actions(
         logout = SystemAction(
             "logout", "Log out", "End the current GNOME session",
             ("gnome-session-quit", "--logout", "--no-prompt"),
+            ("logout", "sign out"),
         )
     elif "xfce" in desktops:
         logout = SystemAction(
             "logout", "Log out", "End the current Xfce session",
             ("xfce4-session-logout", "--logout"),
+            ("logout", "sign out"),
         )
     elif "kde" in desktops or "plasma" in desktops:
         command = "qdbus6" if shutil.which("qdbus6") else "qdbus"
         logout = SystemAction(
             "logout", "Log out", "End the current Plasma session",
             (command, "org.kde.ksmserver", "/KSMServer", "logout", "0", "0", "0"),
+            ("logout", "sign out"),
         )
     if logout is not None:
         candidates.append(logout)
