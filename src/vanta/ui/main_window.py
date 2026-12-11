@@ -384,11 +384,13 @@ class MainWindow(QMainWindow):
         self._cancel_file_searches()
         self._append_header("FILES")
         if len(query) < 2:
+            self.count_label.setText("File search")
             self._append_hint(
                 "Type at least two characters after file: to search your home folder."
             )
             self._clear_selection()
             return
+        self.count_label.setText("Searching files…")
         self._append_hint("Searching files in your home folder…")
         worker = FileSearchWorker(query, self)
         worker.results_ready.connect(self._file_search_ready)
@@ -411,6 +413,7 @@ class MainWindow(QMainWindow):
             return
         self.model.clear()
         self._append_header("FILES")
+        self.count_label.setText(f"{len(matches)} file results")
         for match in matches:
             self._append_file(match)
         if not matches:
@@ -429,6 +432,7 @@ class MainWindow(QMainWindow):
             self._append_hint("Clipboard history could not be read.")
             self._clear_selection()
             return
+        self.count_label.setText(f"{len(entries)} clipboard entries")
         if not self.state.clipboard_history_enabled:
             self._append_hint("Monitoring is off; saved entries are still available.")
         for entry in entries:
@@ -457,6 +461,7 @@ class MainWindow(QMainWindow):
                 or any(needle in keyword for keyword in action.keywords)
             )
         ]
+        self.count_label.setText(f"{len(results)} system actions")
         for action in results:
             self._append_system_action(action)
         if not results:
@@ -467,6 +472,7 @@ class MainWindow(QMainWindow):
         self._cancel_file_searches()
         self._append_header(f"PROVIDER: {prefix.upper()}")
         matches = self.plugin_manager.search(prefix, query, limit=self.MAX_RESULTS)
+        self.count_label.setText(f"{len(matches)} provider results")
         for match in matches:
             self._append_plugin_result(match)
         if not matches:
@@ -604,7 +610,10 @@ class MainWindow(QMainWindow):
         self.model.appendRow(item)
 
     def _append_plugin_result(self, match: PluginMatch) -> None:
-        item = QStandardItem(self.style().standardIcon(QStyle.SP_ComputerIcon), match.result.title)
+        item = QStandardItem(
+            self.style().standardIcon(QStyle.SP_ComputerIcon),
+            match.result.title,
+        )
         item.setData("plugin", KIND_ROLE)
         item.setData(match, PLUGIN_ROLE)
         if match.result.subtitle:
