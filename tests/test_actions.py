@@ -3,7 +3,11 @@ from vanta.core import actions
 
 def test_available_actions_only_include_installed_commands(monkeypatch):
     available = {"loginctl", "systemctl", "gnome-session-quit"}
-    monkeypatch.setattr(actions.shutil, "which", lambda command: command if command in available else None)
+    monkeypatch.setattr(
+        actions.shutil,
+        "which",
+        lambda command: command if command in available else None,
+    )
 
     found = actions.available_system_actions({"XDG_CURRENT_DESKTOP": "GNOME"})
     assert {action.identifier for action in found} == {
@@ -16,7 +20,11 @@ def test_available_actions_only_include_installed_commands(monkeypatch):
 
 
 def test_desktop_logout_is_only_added_for_supported_desktops(monkeypatch):
-    monkeypatch.setattr(actions.shutil, "which", lambda command: command if command == "systemctl" else None)
+    monkeypatch.setattr(
+        actions.shutil,
+        "which",
+        lambda command: command if command == "systemctl" else None,
+    )
     found = actions.available_system_actions({"XDG_CURRENT_DESKTOP": "Unknown"})
     assert "logout" not in {action.identifier for action in found}
 
@@ -30,7 +38,11 @@ def test_launch_system_action_uses_argument_vector_without_shell(monkeypatch):
         ("loginctl", "lock-session"),
     )
     monkeypatch.setattr(actions.shutil, "which", lambda _command: "/usr/bin/loginctl")
-    monkeypatch.setattr(actions.subprocess, "Popen", lambda argv, **kwargs: calls.append((argv, kwargs)))
+    monkeypatch.setattr(
+        actions.subprocess,
+        "Popen",
+        lambda argv, **kwargs: calls.append((argv, kwargs)),
+    )
 
     actions.launch_system_action(action)
 
