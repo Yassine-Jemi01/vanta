@@ -11,6 +11,11 @@ from PyQt5.QtWidgets import (
 
 KIND_ROLE = Qt.UserRole + 1
 APPLICATION_ROLE = Qt.UserRole + 2
+CALCULATION_ROLE = Qt.UserRole + 3
+FILE_ROLE = Qt.UserRole + 4
+CLIPBOARD_ROLE = Qt.UserRole + 5
+ACTION_ROLE = Qt.UserRole + 6
+PLUGIN_ROLE = Qt.UserRole + 7
 
 
 class LauncherDelegate(QStyledItemDelegate):

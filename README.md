@@ -1,31 +1,27 @@
 # Vanta
 
-Vanta is a native Linux application launcher built with **Python and PyQt5**.
-It reads installed `.desktop` entries, searches locally, keeps a small
-favorites/recent list, and launches applications without invoking a shell.
+Vanta is a lightweight, native Linux application launcher built with **Python and PyQt5**.
+Version **1.1.0** expands the launcher into a small local command palette while keeping
+application discovery and ordinary search fast.
 
-- Native Qt Widgets; no WebView, HTML, JavaScript, or browser runtime.
-- No telemetry, analytics, crash reporting, network requests, or background
-  services.
-- Favorites and recent launches stay in the user's local XDG config directory.
-- Application discovery follows XDG application directories.
-- Search covers names, generic names, keywords, categories, comments, and
-  `Exec` lines, with bounded typo correction and subsequence matching.
-- Recent launches and favorites gently influence result ordering.
-- Standard `.desktop` launch actions are available from an application's
-  right-click menu.
-- Appearance can follow the desktop theme or be set to Dark or Light.
-- User styling is supported with a local Qt Style Sheet (`.qss`).
-- Licensed under the GNU General Public License version 3 (GPL-3.0-only).
+- Native Qt Widgets; no WebView, HTML, JavaScript, telemetry, or network requests from the core launcher.
+- XDG application discovery with fuzzy matching, typo tolerance, and usage ranking.
+- Favorites, recent applications, desktop-entry actions, and direct application launch.
+- Inline arithmetic calculator with a restricted parser; no `eval()` or shell execution.
+- Optional file search, limited to the home directory and executed in a cancellable worker.
+- Desktop-aware lock, suspend, restart, shutdown, and logout actions when the required command exists.
+- Optional, text-only clipboard history with local SQLite storage.
+- Third-party search providers through Python package entry points.
+- Follow-system, Dark, and Light appearance modes, plus optional custom Qt Style Sheets.
 
 ## Requirements
 
 - Linux desktop session
 - Python 3.10+
 - PyQt5 5.15+
-- Regular applications launch directly from their desktop-entry `Exec` field
-  to avoid an unnecessary launcher-process delay. D-Bus-activatable and
-  terminal applications retain their desktop-integration launch path.
+
+Regular applications launch directly from their desktop-entry `Exec` field.
+D-Bus-activatable and terminal applications retain their desktop-integration launch path.
 
 ## Install and run
 
@@ -47,49 +43,96 @@ source .venv/bin/activate.fish
 
 Or install directly from the repository with `pip install .`, then run `vanta`.
 
-## Fedora
+## Search providers
 
-A pip-installed PyQt5 wheel is sufficient on most systems. If you prefer the
-distribution package, install `python3-qt5` and run Vanta with the matching
-system Python environment.
+Vanta supports the following built-in prefixes:
+
+| Query | Function |
+| --- | --- |
+| `25 * 4` | Calculate arithmetic expressions |
+| `file: report` | Search file and directory names under your home folder |
+| `clip: meeting` | Search saved clipboard text |
+| `>` or `>lock` | Show or filter system actions |
+| `action: restart` | Alternative syntax for system actions |
+| `weather: Tunis` | Example syntax for an installed third-party provider |
+
+File search checks names only. It skips hidden and common generated/cache directories,
+does not follow symbolic links, and has a bounded scan budget. Results open with the
+desktop's default file handler.
+
+System actions are only shown when their desktop command is available. Logout is
+provided for supported GNOME, Xfce, and KDE/Plasma sessions. Vanta does not use
+`sudo` or construct shell commands for these actions.
+
+### Calculator
+
+Type an arithmetic expression directly into the search field:
+
+- `25 * 4` → `100`
+- `(12 + 8) / 4` → `5`
+- `2 ** 10` → `1024`
+
+Press **Enter** to copy the result. The calculator supports basic arithmetic,
+parentheses, floor division, remainder, powers, and unary `+` / `-`. It rejects
+names, function calls, imports, and unsupported syntax.
+
+## Clipboard history and privacy
+
+Clipboard monitoring is **off by default**. Enable **Settings → Enable clipboard history**
+to start the optional background monitor and add an XDG autostart entry for later sessions.
+Only text is saved; images and other clipboard formats are ignored.
+
+The local history is bounded to 80 entries and 12,000 characters per entry. Its database
+is stored at:
+
+```text
+$XDG_STATE_HOME/vanta/clipboard.sqlite3
+```
+
+When `XDG_STATE_HOME` is not set, Vanta uses `~/.local/state/vanta/clipboard.sqlite3`.
+Clipboard text can contain passwords or other sensitive data, so enable this feature only
+when comfortable retaining copied text locally. Use **Settings → Clear clipboard history**
+to delete saved entries. Turning monitoring off removes the autostart entry and the monitor
+exits after noticing the preference change; it does not automatically erase existing history.
 
 ## Keyboard controls
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Launch selected application |
-| `↑` / `↓` | Move through selectable entries |
-| `Ctrl+B` | Add or remove selected application from favorites |
+| `Enter` | Launch, open, run, or copy the first result |
+| `↑` / `↓` | Select a result |
+| `Ctrl+B` | Add or remove the selected application from favorites |
 | `Esc` | Clear the query; press again to close |
 | `Ctrl+Q` | Close Vanta |
 
-Right-click an application to toggle its favorite status.
+Vanta opens with **no result selected**. Use the arrow keys, click a result, or press
+Enter to activate the first actionable result without adding a visible selection.
 
-On GNOME, open **Settings → Enable global shortcut** in Vanta's menu once to
-register `Ctrl+Alt+Space` as a system-wide shortcut. Other desktop environments
-can configure a shortcut for the installed **Vanta** application from their
-Keyboard Shortcuts settings.
+Right-click an application to toggle its favorite status. Standard desktop-entry
+actions are available in the application's context menu.
 
-## Favorites and recent apps
+On GNOME, open **Settings → Enable global shortcut** in Vanta's menu once to register
+`Ctrl+Alt+Space` as a system-wide shortcut. Other desktop environments can configure
+a shortcut for the installed **Vanta** application from their Keyboard Shortcuts settings.
 
-Vanta stores favorite desktop IDs, recently launched desktop IDs, and the
-appearance preference in:
+## Favorites, recent apps, and settings
+
+Favorites, recent launches, appearance, and clipboard-monitoring preference are stored in:
 
 ```text
 $XDG_CONFIG_HOME/vanta/settings.json
 ```
 
 When `XDG_CONFIG_HOME` is not set, this defaults to `~/.config/vanta/settings.json`.
-No application names, keystrokes, search queries, timing data, or network
-events are collected. Version 1 settings are migrated automatically when
-Vanta next saves its settings.
+Settings versions 1 and 2 are migrated to version 3 while preserving existing favorites,
+recent launches, and appearance preferences.
 
 ## Appearance and custom styling
 
-Choose **Settings → Appearance** to select **Follow system**, **Dark**, or
-**Light**. Follow system reads the XDG Desktop Portal appearance preference
-when the portal is available, and otherwise keeps the native Qt desktop
-palette. The current Qt highlight color is used as Vanta's accent.
+Choose **Settings → Appearance** to select **Follow system**, **Dark**, or **Light**.
+Follow system reads the XDG Desktop Portal appearance preference when the portal is
+available, and otherwise keeps the native Qt desktop palette. The current Qt highlight
+color is used as Vanta's accent.
 
 Choose **Settings → Edit custom style** to create and open:
 
@@ -97,40 +140,24 @@ Choose **Settings → Edit custom style** to create and open:
 $XDG_CONFIG_HOME/vanta/style.qss
 ```
 
-The file is only created when you first edit it, so the built-in style can
-keep improving until you opt in to customization.
-The file uses **Qt Style Sheets (QSS)**, which style native Qt widgets; it is
-not a web page and does not load HTML, CSS in a browser, or JavaScript.
-Custom rules are layered over the active theme, so explicit user overrides
-take precedence. The untouched starter template does not disable system colors.
-Use **Settings → Reload style** after saving changes.
+The file is only created when you first edit it. It uses **Qt Style Sheets (QSS)** to
+style native Qt widgets; it is not a web page and does not load browser CSS or JavaScript.
+Custom rules are layered over the active theme. Use **Settings → Reload style** after
+saving changes.
 
-The default style is intentionally small. The surface, search field, list,
-selection, menu, and footer can be customized. Example:
+## Third-party providers
 
-```css
-QFrame#surface {
-    background: #101116;
-    border: 1px solid #323744;
-    border-radius: 10px;
-}
+Vanta discovers trusted Python packages that register an entry point in
+`vanta.search_providers`. Provider authors can read [the provider API guide](docs/plugins.md).
 
-QLineEdit#searchInput {
-    background: #0d0f14;
-    color: #edf0f5;
-    border: none;
-    selection-background-color: #58698a;
-}
+Providers execute in the Vanta process and are **not sandboxed**. Install only providers
+you trust. Provider search functions should return quickly because they run in the
+launcher process.
 
-QListView#results {
-    background: transparent;
-    color: #edf0f5;
-}
+## Fedora
 
-QListView#results::item:selected {
-    background: #28334a;
-}
-```
+A pip-installed PyQt5 wheel is sufficient on most systems. If you prefer the distribution
+package, install `python3-qt5` and run Vanta with the matching system Python environment.
 
 ## Development
 
@@ -141,53 +168,38 @@ ruff check .
 ruff format --check .
 ```
 
-Search, XDG discovery, desktop-entry parsing, settings persistence, style
-loading, and `Exec` expansion have unit tests. GUI behavior should also be
-checked in a real desktop session.
+Search, XDG discovery, desktop-entry parsing, settings persistence and migration, calculator
+safety, file search bounds, clipboard storage, provider loading, style loading, and
+`Exec` expansion have unit tests. Clipboard daemon and GUI behavior should also be checked
+in a real desktop session.
 
 ## Project structure
 
 ```text
 vanta/
-├── .github/
-│   └── workflows/
-│       └── tests.yml
-├── LICENSE
-├── README.md
-├── pyproject.toml
-├── requirements.txt
-├── share/
-│   └── applications/
-│       └── vanta.desktop
-├── src/
-│   └── vanta/
-│       ├── __init__.py
-│       ├── __main__.py
-│       ├── app.py
-│       ├── core/
-│       │   ├── __init__.py
-│       │   ├── discovery.py
-│       │   ├── launcher.py
-│       │   ├── models.py
-│       │   ├── search.py
-│       │   ├── settings.py
-│       │   ├── shortcuts.py
-│       │   ├── state.py
-│       │   └── xdg.py
-│       └── ui/
-│           ├── __init__.py
-│           ├── delegate.py
-│           ├── icons.py
-│           ├── loader.py
-│           ├── main_window.py
-│           └── style.py
+├── .github/workflows/tests.yml
+├── docs/
+│   └── plugins.md
+├── share/applications/vanta.desktop
+├── src/vanta/
+│   ├── core/
+│   │   ├── actions.py
+│   │   ├── calculator.py
+│   │   ├── clipboard.py
+│   │   ├── discovery.py
+│   │   ├── file_search.py
+│   │   ├── launcher.py
+│   │   ├── plugins.py
+│   │   ├── search.py
+│   │   ├── settings.py
+│   │   ├── shortcuts.py
+│   │   ├── state.py
+│   │   └── xdg.py
+│   └── ui/
+│       ├── file_search_worker.py
+│       ├── main_window.py
+│       └── ...
 └── tests/
-    ├── conftest.py
-    ├── test_discovery.py
-    ├── test_launcher.py
-    ├── test_search.py
-    ├── test_settings.py
-    ├── test_state.py
-    ├── test_style.py
-    └── test_xdg.py
 ```
+
+Vanta is licensed under **GNU GPL-3.0-only**.

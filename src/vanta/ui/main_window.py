@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import logging
+import sqlite3
+import subprocess
+import sys
 from datetime import datetime
+from pathlib import Path
 
 from PyQt5.QtCore import (
     QEvent,
@@ -14,6 +19,7 @@ from PyQt5.QtGui import (
     QCloseEvent,
     QCursor,
     QDesktopServices,
+    QIcon,
     QKeySequence,
     QPalette,
     QStandardItem,
@@ -38,15 +44,41 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from vanta.core.actions import (
+    SystemAction,
+    SystemActionError,
+    available_system_actions,
+    launch_system_action,
+)
+from vanta.core.calculator import evaluate_expression, format_result
+from vanta.core.clipboard import (
+    ClipboardEntry,
+    ClipboardHistoryStore,
+    set_clipboard_autostart,
+)
+from vanta.core.file_search import FileSearchMatch
 from vanta.core.launcher import ApplicationLauncher, LaunchError
 from vanta.core.models import DesktopAction, DesktopApplication
+from vanta.core.plugins import PluginManager, PluginMatch
 from vanta.core.settings import SettingsStore
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
 from vanta.core.state import LauncherState
-from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
+from vanta.ui.delegate import (
+    ACTION_ROLE,
+    APPLICATION_ROLE,
+    CALCULATION_ROLE,
+    CLIPBOARD_ROLE,
+    FILE_ROLE,
+    KIND_ROLE,
+    PLUGIN_ROLE,
+    LauncherDelegate,
+)
+from vanta.ui.file_search_worker import FileSearchWorker
 from vanta.ui.icons import application_icon
 from vanta.ui.loader import ApplicationLoader
 from vanta.ui.style import apply_theme, ensure_user_stylesheet, load_stylesheet
+
+LOGGER = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
@@ -69,7 +101,14 @@ class MainWindow(QMainWindow):
 
         self.launcher = ApplicationLauncher()
         self.loader: ApplicationLoader | None = None
+        self.clipboard_store = ClipboardHistoryStore()
+        self.plugin_manager = PluginManager()
+        self._file_workers: list[FileSearchWorker] = []
         self._drag_position = None
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(90)
+        self._search_timer.timeout.connect(lambda: self._update_results(self.search_input.text()))
 
         self._build_ui()
         self._build_shortcuts()
@@ -103,7 +142,7 @@ class MainWindow(QMainWindow):
         self.search_input.setPlaceholderText("Search for applications…")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setAccessibleName("Application search")
-        self.search_input.textChanged.connect(self._update_results)
+        self.search_input.textChanged.connect(self._schedule_results)
         self.search_input.returnPressed.connect(self._launch_selected)
         top.addWidget(self.search_input, 1)
 
@@ -142,7 +181,7 @@ class MainWindow(QMainWindow):
         self.count_label = QLabel("Loading applications…", self.surface)
         self.count_label.setObjectName("footer")
         self.help_label = QLabel(
-            "Enter  Open    Ctrl+B  Favorite    Esc  Close",
+            "Enter  Open / Copy    ↑↓  Select    Ctrl+B  Favorite    Esc  Close",
             self.surface,
         )
         self.help_label.setObjectName("footer")
@@ -219,9 +258,64 @@ class MainWindow(QMainWindow):
         self.menu.addAction(edit_style)
         self.menu.addAction(reload_style)
         self.menu.addSeparator()
+        self.clipboard_toggle = QAction("Enable clipboard history (stores text locally)", self)
+        self.clipboard_toggle.setCheckable(True)
+        self.clipboard_toggle.setChecked(self.state.clipboard_history_enabled)
+        self.clipboard_toggle.triggered.connect(self._set_clipboard_history)
+        self.menu.addAction(self.clipboard_toggle)
+        clear_clipboard = QAction("Clear clipboard history", self)
+        clear_clipboard.triggered.connect(self._clear_clipboard_history)
+        self.menu.addAction(clear_clipboard)
+
+        self.menu.addSeparator()
         global_shortcut = QAction("Enable global shortcut (Ctrl+Alt+Space)", self)
         global_shortcut.triggered.connect(self._enable_global_shortcut)
         self.menu.addAction(global_shortcut)
+
+    def _set_clipboard_history(self, enabled: bool) -> None:
+        try:
+            self.state.set_clipboard_history_enabled(enabled)
+            set_clipboard_autostart(enabled)
+            if enabled:
+                subprocess.Popen(
+                    [sys.executable, "-m", "vanta", "--clipboard-daemon"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    close_fds=True,
+                    start_new_session=True,
+                )
+        except (OSError, RuntimeError) as exc:
+            self.state.set_clipboard_history_enabled(not enabled)
+            self.clipboard_toggle.setChecked(not enabled)
+            if enabled:
+                try:
+                    set_clipboard_autostart(False)
+                except OSError:
+                    LOGGER.exception("Could not remove clipboard autostart entry")
+            QMessageBox.warning(self, "Clipboard history", str(exc))
+            return
+
+        if self.search_input.text().strip().casefold().startswith("clip:"):
+            self._update_results(self.search_input.text())
+
+    def _clear_clipboard_history(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Clear clipboard history",
+            "Permanently delete all locally saved clipboard text?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            self.clipboard_store.clear()
+        except (OSError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Clipboard history", str(exc))
+            return
+        if self.search_input.text().strip().casefold().startswith("clip:"):
+            self._update_results(self.search_input.text())
 
     def _set_theme(self, theme: str) -> None:
         self.state.set_theme(theme)
@@ -278,17 +372,153 @@ class MainWindow(QMainWindow):
         noun = "app" if count == 1 else "apps"
         self.count_label.setText(f"{count} {noun}")
 
+    def _schedule_results(self, _query: str = "") -> None:
+        self._search_timer.start()
+
+    def _cancel_file_searches(self) -> None:
+        for worker in self._file_workers:
+            if worker.isRunning():
+                worker.requestInterruption()
+
+    def _show_file_search(self, query: str) -> None:
+        self._cancel_file_searches()
+        self._append_header("FILES")
+        if len(query) < 2:
+            self.count_label.setText("File search")
+            self._append_hint(
+                "Type at least two characters after file: to search your home folder."
+            )
+            self._clear_selection()
+            return
+        self.count_label.setText("Searching files…")
+        self._append_hint("Searching files in your home folder…")
+        worker = FileSearchWorker(query, self)
+        worker.results_ready.connect(self._file_search_ready)
+        worker.finished.connect(lambda selected=worker: self._remove_file_worker(selected))
+        self._file_workers.append(worker)
+        worker.start()
+
+    def _remove_file_worker(self, worker: FileSearchWorker) -> None:
+        if worker in self._file_workers:
+            self._file_workers.remove(worker)
+
+    def _file_search_ready(
+        self,
+        query: str,
+        matches: list[FileSearchMatch],
+        truncated: bool,
+    ) -> None:
+        current = self.search_input.text().strip()
+        if not current.casefold().startswith("file:") or current[5:].strip() != query:
+            return
+        self.model.clear()
+        self._append_header("FILES")
+        self.count_label.setText(f"{len(matches)} file results")
+        for match in matches:
+            self._append_file(match)
+        if not matches:
+            self._append_hint("No matching files found.")
+        if truncated:
+            self._append_hint("Search limit reached; refine the query for more results.")
+        self._clear_selection()
+
+    def _show_clipboard_history(self, query: str) -> None:
+        self._cancel_file_searches()
+        self._append_header("CLIPBOARD HISTORY")
+        try:
+            entries = self.clipboard_store.recent(query, limit=self.MAX_RESULTS)
+        except (OSError, sqlite3.Error):
+            LOGGER.exception("Could not read clipboard history")
+            self._append_hint("Clipboard history could not be read.")
+            self._clear_selection()
+            return
+        self.count_label.setText(f"{len(entries)} clipboard entries")
+        if not self.state.clipboard_history_enabled:
+            self._append_hint("Monitoring is off; saved entries are still available.")
+        for entry in entries:
+            self._append_clipboard_entry(entry)
+        if not entries:
+            hint = (
+                "Clipboard monitoring is off. Enable it from the settings menu."
+                if not self.state.clipboard_history_enabled
+                else "No matching clipboard entries."
+            )
+            self._append_hint(hint)
+        self._clear_selection()
+
+    def _show_system_actions(self, query: str) -> None:
+        self._cancel_file_searches()
+        self._append_header("SYSTEM ACTIONS")
+        actions = available_system_actions()
+        needle = query.casefold()
+        results = [
+            action
+            for action in actions
+            if (
+                not needle
+                or needle in action.identifier
+                or needle in action.title.casefold()
+                or needle in action.description.casefold()
+                or any(needle in keyword for keyword in action.keywords)
+            )
+        ]
+        self.count_label.setText(f"{len(results)} system actions")
+        for action in results:
+            self._append_system_action(action)
+        if not results:
+            self._append_hint("No matching system actions are available on this desktop.")
+        self._clear_selection()
+
+    def _show_plugin_results(self, prefix: str, query: str) -> None:
+        self._cancel_file_searches()
+        self._append_header(f"PROVIDER: {prefix.upper()}")
+        matches = self.plugin_manager.search(prefix, query, limit=self.MAX_RESULTS)
+        self.count_label.setText(f"{len(matches)} provider results")
+        for match in matches:
+            self._append_plugin_result(match)
+        if not matches:
+            known = ", ".join(self.plugin_manager.prefixes())
+            hint = "No installed providers."
+            if known:
+                hint = f"No results. Installed providers: {known}"
+            self._append_hint(hint)
+        self._clear_selection()
+
     def _update_results(self, query: str = "") -> None:
         self.model.clear()
         normalized = query.strip()
+        lowered = normalized.casefold()
 
+        if lowered.startswith("file:"):
+            self._show_file_search(normalized[5:].strip())
+            return
+        if lowered.startswith("clip:"):
+            self._show_clipboard_history(normalized[5:].strip())
+            return
+        if normalized.startswith(">") or lowered.startswith("action:"):
+            offset = 1 if normalized.startswith(">") else 7
+            action_query = normalized[offset:].strip()
+            self._show_system_actions(action_query)
+            return
+        if ":" in normalized:
+            prefix, provider_query = normalized.split(":", 1)
+            if prefix and prefix not in {"file", "clip", "action"}:
+                self._show_plugin_results(prefix.casefold(), provider_query.strip())
+                return
+
+        self._cancel_file_searches()
         if normalized:
-            self._append_header("RESULTS")
+            calculation = evaluate_expression(normalized)
+            if calculation is not None:
+                self._append_header("CALCULATION")
+                self._append_calculation(calculation)
+
+            self._append_header("APPLICATIONS")
             results = self.state.search(
                 normalized,
                 limit=self.MAX_RESULTS,
             )
-            if not results:
+            if not results and calculation is None:
                 self._append_hint("No matching applications.")
             for result in results:
                 self._append_application(result.application)
@@ -307,10 +537,8 @@ class MainWindow(QMainWindow):
             if suggestions:
                 for application in suggestions:
                     self._append_application(application)
-            else:
-                self._append_hint("No applications were found.")
 
-        self._select_first_application()
+        self._clear_selection()
 
     def _append_header(self, text: str) -> None:
         item = QStandardItem(text)
@@ -322,6 +550,68 @@ class MainWindow(QMainWindow):
         item = QStandardItem(text)
         item.setData("hint", KIND_ROLE)
         item.setFlags(Qt.NoItemFlags)
+        self.model.appendRow(item)
+
+    def _append_calculation(self, value: int | float) -> None:
+        result = format_result(value)
+        item = QStandardItem(f"=  {result}")
+        item.setData("calculation", KIND_ROLE)
+        item.setData(value, CALCULATION_ROLE)
+        item.setToolTip("Press Enter to copy the result")
+        item.setEditable(False)
+        self.model.appendRow(item)
+
+    def _append_file(self, match: FileSearchMatch) -> None:
+        icon_type = QStyle.SP_DirIcon if match.is_directory else QStyle.SP_FileIcon
+        item = QStandardItem(self.style().standardIcon(icon_type), match.path.name)
+        item.setData("file", KIND_ROLE)
+        item.setData(match.path, FILE_ROLE)
+        item.setToolTip(str(match.path))
+        item.setEditable(False)
+        self.model.appendRow(item)
+
+    def _append_clipboard_entry(self, entry: ClipboardEntry) -> None:
+        preview = entry.text.replace("\r", "").replace("\n", " ↵ ").strip()
+        if len(preview) > 90:
+            preview = preview[:87] + "…"
+        icon = self.style().standardIcon(QStyle.SP_FileDialogDetailedView)
+        item = QStandardItem(icon, preview or "(empty text)")
+        item.setData("clipboard", KIND_ROLE)
+        item.setData(entry, CLIPBOARD_ROLE)
+        item.setToolTip(entry.text)
+        item.setEditable(False)
+        self.model.appendRow(item)
+
+    def _append_system_action(self, action: SystemAction) -> None:
+        icon_names = {
+            "lock": "system-lock-screen",
+            "suspend": "system-suspend",
+            "reboot": "system-reboot",
+            "poweroff": "system-shutdown",
+            "logout": "system-log-out",
+        }
+        icon = self.style().standardIcon(QStyle.SP_DialogApplyButton)
+        from_theme = self.style().standardIcon(QStyle.SP_DesktopIcon)
+        if icon_names.get(action.identifier):
+            themed = QIcon.fromTheme(icon_names[action.identifier])
+            icon = themed if not themed.isNull() else from_theme
+        item = QStandardItem(icon, action.title)
+        item.setData("system_action", KIND_ROLE)
+        item.setData(action, ACTION_ROLE)
+        item.setToolTip(action.description)
+        item.setEditable(False)
+        self.model.appendRow(item)
+
+    def _append_plugin_result(self, match: PluginMatch) -> None:
+        item = QStandardItem(
+            self.style().standardIcon(QStyle.SP_ComputerIcon),
+            match.result.title,
+        )
+        item.setData("plugin", KIND_ROLE)
+        item.setData(match, PLUGIN_ROLE)
+        if match.result.subtitle:
+            item.setToolTip(match.result.subtitle)
+        item.setEditable(False)
         self.model.appendRow(item)
 
     def _append_application(self, application: DesktopApplication) -> None:
@@ -337,12 +627,7 @@ class MainWindow(QMainWindow):
         item.setEditable(False)
         self.model.appendRow(item)
 
-    def _select_first_application(self) -> None:
-        for row in range(self.model.rowCount()):
-            index = self.model.index(row, 0)
-            if index.data(KIND_ROLE) == "application":
-                self._set_current_index(index)
-                return
+    def _clear_selection(self) -> None:
         self.results.clearSelection()
         self.results.setCurrentIndex(QModelIndex())
 
@@ -364,14 +649,22 @@ class MainWindow(QMainWindow):
         self.results.scrollTo(index)
 
     def _select_hovered(self, index: QModelIndex) -> None:
-        if index.isValid() and index.data(KIND_ROLE) == "application":
+        if index.isValid() and index.data(KIND_ROLE) in {
+            "application",
+            "calculation",
+            "file",
+            "clipboard",
+            "system_action",
+            "plugin",
+        }:
             self._set_current_index(index)
 
     def _move_selection(self, step: int) -> None:
         rows = [
             row
             for row in range(self.model.rowCount())
-            if self.model.index(row, 0).data(KIND_ROLE) == "application"
+            if self.model.index(row, 0).data(KIND_ROLE)
+            in {"application", "calculation", "file", "clipboard", "system_action", "plugin"}
         ]
         if not rows:
             return
@@ -389,8 +682,72 @@ class MainWindow(QMainWindow):
             return None
         return index.data(APPLICATION_ROLE)
 
+    def _first_actionable_index(self) -> QModelIndex:
+        actionable = {"application", "calculation", "file", "clipboard", "system_action", "plugin"}
+        for row in range(self.model.rowCount()):
+            index = self.model.index(row, 0)
+            if index.data(KIND_ROLE) in actionable:
+                return index
+        return QModelIndex()
+
     def _launch_selected(self) -> None:
-        application = self._selected_application()
+        if self._search_timer.isActive():
+            self._search_timer.stop()
+            self._update_results(self.search_input.text())
+
+        index = self.results.currentIndex()
+        if not index.isValid():
+            index = self._first_actionable_index()
+        if not index.isValid():
+            return
+
+        kind = index.data(KIND_ROLE)
+        if kind == "calculation":
+            QApplication.clipboard().setText(format_result(index.data(CALCULATION_ROLE)))
+            self.close()
+            return
+        if kind == "file":
+            path = Path(index.data(FILE_ROLE))
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+                QMessageBox.warning(self, "Could not open file", str(path))
+                return
+            self.close()
+            return
+        if kind == "clipboard":
+            entry = index.data(CLIPBOARD_ROLE)
+            QApplication.clipboard().setText(entry.text)
+            self.close()
+            return
+        if kind == "system_action":
+            action = index.data(ACTION_ROLE)
+            if action.identifier in {"reboot", "poweroff", "logout"}:
+                answer = QMessageBox.question(
+                    self,
+                    action.title,
+                    f"Are you sure you want to {action.title.casefold()}?",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    return
+            try:
+                launch_system_action(action)
+            except SystemActionError as exc:
+                QMessageBox.warning(self, "System action failed", str(exc))
+                return
+            self.close()
+            return
+        if kind == "plugin":
+            try:
+                self.plugin_manager.activate(index.data(PLUGIN_ROLE))
+            except Exception as exc:
+                LOGGER.exception("Vanta provider activation failed")
+                QMessageBox.warning(self, "Provider action failed", str(exc))
+                return
+            self.close()
+            return
+
+        application = index.data(APPLICATION_ROLE)
         if application is None:
             return
         try:
@@ -415,7 +772,14 @@ class MainWindow(QMainWindow):
         self.close()
 
     def _launch_index(self, index: QModelIndex) -> None:
-        if index.isValid() and index.data(KIND_ROLE) == "application":
+        if index.isValid() and index.data(KIND_ROLE) in {
+            "application",
+            "calculation",
+            "file",
+            "clipboard",
+            "system_action",
+            "plugin",
+        }:
             self._set_current_index(index)
             self._launch_selected()
 
@@ -514,6 +878,11 @@ class MainWindow(QMainWindow):
         return super().eventFilter(watched, event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._search_timer.stop()
+        self._cancel_file_searches()
+        for worker in tuple(self._file_workers):
+            if worker.isRunning():
+                worker.wait()
         if self.loader is not None and self.loader.isRunning():
             self.loader.wait()
         super().closeEvent(event)
