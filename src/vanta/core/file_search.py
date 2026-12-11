@@ -2,13 +2,24 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
-_EXCLUDED_DIRECTORIES = frozenset({
-    ".cache", ".git", ".hg", ".svn", ".tox", ".venv", "venv",
-    "__pycache__", "node_modules", "site-packages", "Trash",
-})
+_EXCLUDED_DIRECTORIES = frozenset(
+    {
+        ".cache",
+        ".git",
+        ".hg",
+        ".svn",
+        ".tox",
+        ".venv",
+        "venv",
+        "__pycache__",
+        "node_modules",
+        "site-packages",
+        "Trash",
+    }
+)
 _DEFAULT_LIMIT = 30
 _DEFAULT_MAX_ENTRIES = 30_000
 
@@ -63,6 +74,7 @@ def search_files(
             if scanned > max_entries:
                 truncated = True
                 pending.clear()
+                child_directories.clear()
                 break
 
             name = entry.name
