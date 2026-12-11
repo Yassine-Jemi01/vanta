@@ -32,10 +32,34 @@ def available_system_actions(
     }
 
     candidates = [
-        SystemAction("lock", "Lock screen", "Lock the current desktop session", ("loginctl", "lock-session"), ("screen", "lock")),
-        SystemAction("suspend", "Suspend", "Put the computer into sleep mode", ("systemctl", "suspend"), ("sleep", "sleep mode")),
-        SystemAction("reboot", "Restart", "Restart the computer", ("systemctl", "reboot"), ("restart", "reboot")),
-        SystemAction("poweroff", "Shut down", "Power off the computer", ("systemctl", "poweroff"), ("shutdown", "poweroff", "turn off")),
+        SystemAction(
+            "lock",
+            "Lock screen",
+            "Lock the current desktop session",
+            ("loginctl", "lock-session"),
+            ("screen", "lock"),
+        ),
+        SystemAction(
+            "suspend",
+            "Suspend",
+            "Put the computer into sleep mode",
+            ("systemctl", "suspend"),
+            ("sleep", "sleep mode"),
+        ),
+        SystemAction(
+            "reboot",
+            "Restart",
+            "Restart the computer",
+            ("systemctl", "reboot"),
+            ("restart", "reboot"),
+        ),
+        SystemAction(
+            "poweroff",
+            "Shut down",
+            "Power off the computer",
+            ("systemctl", "poweroff"),
+            ("shutdown", "poweroff", "turn off"),
+        ),
     ]
 
     logout: SystemAction | None = None
