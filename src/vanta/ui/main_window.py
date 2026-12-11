@@ -70,8 +70,8 @@ from vanta.ui.delegate import (
     CLIPBOARD_ROLE,
     FILE_ROLE,
     KIND_ROLE,
-    LauncherDelegate,
     PLUGIN_ROLE,
+    LauncherDelegate,
 )
 from vanta.ui.file_search_worker import FileSearchWorker
 from vanta.ui.icons import application_icon
@@ -598,10 +598,7 @@ class MainWindow(QMainWindow):
         from_theme = self.style().standardIcon(QStyle.SP_DesktopIcon)
         if icon_names.get(action.identifier):
             themed = QIcon.fromTheme(icon_names[action.identifier])
-            if not themed.isNull():
-                icon = themed
-            else:
-                icon = from_theme
+            icon = themed if not themed.isNull() else from_theme
         item = QStandardItem(icon, action.title)
         item.setData("system_action", KIND_ROLE)
         item.setData(action, ACTION_ROLE)
