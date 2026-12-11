@@ -11,10 +11,11 @@ from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication, QStyle
 
 from vanta import __version__
+from vanta.core.clipboard import run_clipboard_daemon
 from vanta.ui.main_window import MainWindow
 
 
-def _parse_arguments(arguments: Sequence[str]) -> None:
+def _parse_arguments(arguments: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="vanta",
         description="Search and launch installed Linux applications.",
@@ -24,7 +25,13 @@ def _parse_arguments(arguments: Sequence[str]) -> None:
         action="version",
         version=f"%(prog)s {__version__}",
     )
-    parser.parse_known_args(arguments)
+    parser.add_argument(
+        "--clipboard-daemon",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+    options, _unknown = parser.parse_known_args(arguments)
+    return options
 
 
 def _configure_high_dpi() -> None:
@@ -58,7 +65,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         format="vanta: %(levelname)s: %(message)s",
     )
     arguments = list(sys.argv if argv is None else argv) or ["vanta"]
-    _parse_arguments(arguments[1:])
+    options = _parse_arguments(arguments[1:])
+    if options.clipboard_daemon:
+        return run_clipboard_daemon()
 
     _configure_high_dpi()
     application = QApplication(arguments)
