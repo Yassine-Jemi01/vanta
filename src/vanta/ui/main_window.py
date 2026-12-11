@@ -38,12 +38,15 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from vanta.core.calculator import evaluate_expression, format_result
 from vanta.core.launcher import ApplicationLauncher, LaunchError
 from vanta.core.models import DesktopAction, DesktopApplication
 from vanta.core.settings import SettingsStore
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
 from vanta.core.state import LauncherState
 from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
+
+CALCULATION_ROLE = Qt.UserRole + 3
 from vanta.ui.icons import application_icon
 from vanta.ui.loader import ApplicationLoader
 from vanta.ui.style import apply_theme, ensure_user_stylesheet, load_stylesheet
@@ -283,12 +286,17 @@ class MainWindow(QMainWindow):
         normalized = query.strip()
 
         if normalized:
-            self._append_header("RESULTS")
+            calculation = evaluate_expression(normalized)
+            if calculation is not None:
+                self._append_header("CALCULATION")
+                self._append_calculation(calculation)
+
+            self._append_header("APPLICATIONS")
             results = self.state.search(
                 normalized,
                 limit=self.MAX_RESULTS,
             )
-            if not results:
+            if not results and calculation is None:
                 self._append_hint("No matching applications.")
             for result in results:
                 self._append_application(result.application)
@@ -324,6 +332,15 @@ class MainWindow(QMainWindow):
         item.setFlags(Qt.NoItemFlags)
         self.model.appendRow(item)
 
+    def _append_calculation(self, value: int | float) -> None:
+        result = format_result(value)
+        item = QStandardItem(f"=  {result}")
+        item.setData("calculation", KIND_ROLE)
+        item.setData(value, CALCULATION_ROLE)
+        item.setToolTip("Press Enter to copy the result")
+        item.setEditable(False)
+        self.model.appendRow(item)
+
     def _append_application(self, application: DesktopApplication) -> None:
         fallback = self.style().standardIcon(QStyle.SP_DesktopIcon)
         icon = application_icon(application.icon, fallback)
@@ -340,7 +357,7 @@ class MainWindow(QMainWindow):
     def _select_first_application(self) -> None:
         for row in range(self.model.rowCount()):
             index = self.model.index(row, 0)
-            if index.data(KIND_ROLE) == "application":
+            if index.data(KIND_ROLE) in {"application", "calculation"}:
                 self._set_current_index(index)
                 return
         self.results.clearSelection()
@@ -364,14 +381,14 @@ class MainWindow(QMainWindow):
         self.results.scrollTo(index)
 
     def _select_hovered(self, index: QModelIndex) -> None:
-        if index.isValid() and index.data(KIND_ROLE) == "application":
+        if index.isValid() and index.data(KIND_ROLE) in {"application", "calculation"}:
             self._set_current_index(index)
 
     def _move_selection(self, step: int) -> None:
         rows = [
             row
             for row in range(self.model.rowCount())
-            if self.model.index(row, 0).data(KIND_ROLE) == "application"
+            if self.model.index(row, 0).data(KIND_ROLE) in {"application", "calculation"}
         ]
         if not rows:
             return
@@ -390,6 +407,13 @@ class MainWindow(QMainWindow):
         return index.data(APPLICATION_ROLE)
 
     def _launch_selected(self) -> None:
+        index = self.results.currentIndex()
+        if index.isValid() and index.data(KIND_ROLE) == "calculation":
+            result = format_result(index.data(CALCULATION_ROLE))
+            QApplication.clipboard().setText(result)
+            self.close()
+            return
+
         application = self._selected_application()
         if application is None:
             return
@@ -415,7 +439,7 @@ class MainWindow(QMainWindow):
         self.close()
 
     def _launch_index(self, index: QModelIndex) -> None:
-        if index.isValid() and index.data(KIND_ROLE) == "application":
+        if index.isValid() and index.data(KIND_ROLE) in {"application", "calculation"}:
             self._set_current_index(index)
             self._launch_selected()
 
