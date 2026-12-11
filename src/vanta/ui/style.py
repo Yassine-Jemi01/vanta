@@ -135,6 +135,31 @@ QLabel#footer {
 """
 
 
+# Older releases created this exact starter file in the user's config directory.
+# Continue treating it as a template so it cannot override the selected theme.
+_PREVIOUS_DEFAULT_QSS = DEFAULT_QSS.replace(
+    """
+QToolButton#clipboardButton {
+    color: #a5aab5;
+    background: #171a21;
+    border: 1px solid #303541;
+    border-radius: 7px;
+    padding: 8px 11px;
+    font-size: 11px;
+}
+
+QToolButton#clipboardButton:hover,
+QToolButton#clipboardButton:checked {
+    color: #ffffff;
+    background: #28334a;
+    border-color: #58698a;
+}
+
+""",
+    "\n",
+)
+
+
 def _portal_color_scheme() -> int | None:
     """Read the standardized desktop appearance preference, when available."""
     if QtDBus is None:
@@ -430,6 +455,6 @@ def load_stylesheet(
         return custom
     # The starter stylesheet mirrors the old built-in dark theme. Ignore it
     # until the user actually edits it so "Follow system" remains effective.
-    if custom.strip() == DEFAULT_QSS.strip():
+    if custom.strip() in {DEFAULT_QSS.strip(), _PREVIOUS_DEFAULT_QSS.strip()}:
         return base
     return f"{base}\n\n/* User custom overrides */\n{custom}"
