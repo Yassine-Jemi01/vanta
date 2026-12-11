@@ -36,7 +36,8 @@ def test_launch_system_action_uses_argument_vector_without_shell(monkeypatch):
 
     assert calls[0][0] == ["loginctl", "lock-session"]
     assert calls[0][1]["start_new_session"] is True
-    assert calls[0][1]["shell"] if "shell" in calls[0][1] else True
+    assert "shell" not in calls[0][1]
+    assert calls[0][1]["stdin"] is actions.subprocess.DEVNULL
 
 
 def test_launch_system_action_reports_missing_command(monkeypatch):
