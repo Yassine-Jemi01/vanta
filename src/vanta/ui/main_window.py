@@ -18,6 +18,7 @@ from PyQt5.QtCore import (
 from PyQt5.QtGui import (
     QCloseEvent,
     QCursor,
+    QIcon,
     QDesktopServices,
     QKeySequence,
     QPalette,
@@ -57,8 +58,8 @@ from vanta.core.clipboard import (
 )
 from vanta.core.file_search import FileSearchMatch
 from vanta.core.launcher import ApplicationLauncher, LaunchError
-from vanta.core.plugins import PluginManager, PluginMatch
 from vanta.core.models import DesktopAction, DesktopApplication
+from vanta.core.plugins import PluginManager, PluginMatch
 from vanta.core.settings import SettingsStore
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
 from vanta.core.state import LauncherState
@@ -69,8 +70,8 @@ from vanta.ui.delegate import (
     CLIPBOARD_ROLE,
     FILE_ROLE,
     KIND_ROLE,
-    PLUGIN_ROLE,
     LauncherDelegate,
+    PLUGIN_ROLE,
 )
 from vanta.ui.file_search_worker import FileSearchWorker
 from vanta.ui.icons import application_icon
@@ -383,7 +384,9 @@ class MainWindow(QMainWindow):
         self._cancel_file_searches()
         self._append_header("FILES")
         if len(query) < 2:
-            self._append_hint("Type at least two characters after file: to search your home folder.")
+            self._append_hint(
+                "Type at least two characters after file: to search your home folder."
+            )
             self._clear_selection()
             return
         self._append_hint("Searching files in your home folder…")
@@ -468,7 +471,11 @@ class MainWindow(QMainWindow):
             self._append_plugin_result(match)
         if not matches:
             known = ", ".join(self.plugin_manager.prefixes())
-            hint = f"No results. Installed providers: {known}" if known else "No installed providers."
+            hint = (
+                f"No results. Installed providers: {known}"
+                if known
+                else "No installed providers."
+            )
             self._append_hint(hint)
         self._clear_selection()
 
@@ -584,7 +591,6 @@ class MainWindow(QMainWindow):
         icon = self.style().standardIcon(QStyle.SP_DialogApplyButton)
         from_theme = self.style().standardIcon(QStyle.SP_DesktopIcon)
         if icon_names.get(action.identifier):
-            from PyQt5.QtGui import QIcon
             themed = QIcon.fromTheme(icon_names[action.identifier])
             if not themed.isNull():
                 icon = themed
@@ -703,8 +709,19 @@ class MainWindow(QMainWindow):
             self.close()
             return
         if kind == "system_action":
+            action = index.data(ACTION_ROLE)
+            if action.identifier in {"reboot", "poweroff", "logout"}:
+                answer = QMessageBox.question(
+                    self,
+                    action.title,
+                    f"Are you sure you want to {action.title.casefold()}?",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    return
             try:
-                launch_system_action(index.data(ACTION_ROLE))
+                launch_system_action(action)
             except SystemActionError as exc:
                 QMessageBox.warning(self, "System action failed", str(exc))
                 return
