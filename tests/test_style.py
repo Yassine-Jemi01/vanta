@@ -6,7 +6,23 @@ from vanta.ui.style import (
     load_stylesheet,
     stylesheet_from_palette,
     stylesheet_path,
+    _palette_for_scheme,
 )
+
+
+def test_black_palette_uses_black_surfaces_and_readable_text():
+    palette = _palette_for_scheme("black", QColor("#4d78c8"))
+
+    assert palette.color(QPalette.Window).name() == "#050608"
+    assert palette.color(QPalette.Base).name() == "#000000"
+    assert palette.color(QPalette.WindowText).name() == "#f4f6fa"
+
+
+def test_palette_stylesheet_includes_clipboard_button_states():
+    stylesheet = stylesheet_from_palette(_palette_for_scheme("black", QColor("#4d78c8")))
+
+    assert "QToolButton#clipboardButton" in stylesheet
+    assert "QToolButton#clipboardButton:checked" in stylesheet
 
 
 def test_stylesheet_is_lazy_and_never_overwrites(tmp_path):
