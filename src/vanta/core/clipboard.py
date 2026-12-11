@@ -32,6 +32,8 @@ class ClipboardHistoryStore:
     def _connect(self) -> sqlite3.Connection:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(self.path, timeout=3)
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA busy_timeout = 3000")
         connection.execute(
             "CREATE TABLE IF NOT EXISTS clipboard_entries ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, "
