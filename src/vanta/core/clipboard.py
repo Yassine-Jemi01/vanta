@@ -138,8 +138,8 @@ def run_clipboard_daemon() -> int:
         return 0
 
     class Monitor(QObject):
-        def __init__(self) -> None:
-            super().__init__()
+        def __init__(self, parent=None) -> None:
+            super().__init__(parent)
             self.store = ClipboardHistoryStore()
             self.clipboard = application.clipboard()
             self.clipboard.dataChanged.connect(self.capture)
@@ -157,5 +157,5 @@ def run_clipboard_daemon() -> int:
             if not SettingsStore().load()["clipboard_history_enabled"]:
                 application.quit()
 
-    monitor = Monitor()
+    Monitor(application)
     return application.exec_()
