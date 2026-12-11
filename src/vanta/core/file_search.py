@@ -60,40 +60,42 @@ def search_files(
         if cancelled is not None and cancelled():
             break
         directory = pending.pop()
+        child_directories: list[Path] = []
         try:
-            with os.scandir(directory) as iterator:
-                entries = sorted(iterator, key=lambda item: item.name.casefold())
+            iterator = os.scandir(directory)
         except OSError:
             continue
 
-        child_directories: list[Path] = []
-        for entry in entries:
-            if cancelled is not None and cancelled():
-                return _rank(matches, needle, limit), False
-            scanned += 1
-            if scanned > max_entries:
-                truncated = True
-                pending.clear()
-                child_directories.clear()
-                break
+        with iterator:
+            for entry in iterator:
+                if cancelled is not None and cancelled():
+                    return _rank(matches, needle, limit), False
+                if scanned >= max_entries:
+                    truncated = True
+                    pending.clear()
+                    child_directories.clear()
+                    break
+                scanned += 1
 
-            name = entry.name
-            try:
-                if entry.is_symlink():
+                name = entry.name
+                try:
+                    if entry.is_symlink():
+                        continue
+                    is_directory = entry.is_dir(follow_symlinks=False)
+                except OSError:
                     continue
-                is_directory = entry.is_dir(follow_symlinks=False)
-            except OSError:
-                continue
 
-            if is_directory:
-                if name.startswith(".") or name in _EXCLUDED_DIRECTORIES:
-                    continue
-                child_directories.append(Path(entry.path))
+                if is_directory:
+                    if name.startswith(".") or name in _EXCLUDED_DIRECTORIES:
+                        continue
+                    child_directories.append(Path(entry.path))
 
-            if needle in name.casefold():
-                matches.append(FileSearchMatch(Path(entry.path), is_directory))
+                if needle in name.casefold():
+                    matches.append(FileSearchMatch(Path(entry.path), is_directory))
 
-        # Reverse so the stack visits directories in ascending name order.
+        if truncated:
+            break
+        # Reverse so the stack visits directories in the iterator's order.
         pending.extend(reversed(child_directories))
 
     return _rank(matches, needle, limit), truncated
