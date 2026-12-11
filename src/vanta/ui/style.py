@@ -50,6 +50,22 @@ QToolButton#menuButton:hover {
     border-radius: 6px;
 }
 
+QToolButton#clipboardButton {
+    color: #a5aab5;
+    background: #171a21;
+    border: 1px solid #303541;
+    border-radius: 7px;
+    padding: 8px 11px;
+    font-size: 11px;
+}
+
+QToolButton#clipboardButton:hover,
+QToolButton#clipboardButton:checked {
+    color: #ffffff;
+    background: #28334a;
+    border-color: #58698a;
+}
+
 QListView#results {
     background: transparent;
     border: none;
@@ -161,7 +177,21 @@ def _portal_color_scheme() -> int | None:
 
 def _palette_for_scheme(scheme: str, accent: QColor) -> QPalette:
     palette = QPalette()
-    if scheme == "dark":
+    if scheme == "black":
+        colors = {
+            QPalette.Window: "#050608",
+            QPalette.WindowText: "#f4f6fa",
+            QPalette.Base: "#000000",
+            QPalette.AlternateBase: "#090b10",
+            QPalette.Text: "#f4f6fa",
+            QPalette.Button: "#101217",
+            QPalette.ButtonText: "#f4f6fa",
+            QPalette.ToolTipBase: "#101217",
+            QPalette.ToolTipText: "#f4f6fa",
+            QPalette.PlaceholderText: "#858c99",
+        }
+        disabled = "#626b79"
+    elif scheme == "dark":
         colors = {
             QPalette.Window: "#101116",
             QPalette.WindowText: "#edf0f5",
@@ -211,7 +241,7 @@ def apply_theme(application, mode: str, system_palette: QPalette | None = None) 
             palette = _palette_for_scheme("light", source.color(QPalette.Highlight))
         else:
             palette = source
-    elif mode in {"dark", "light"}:
+    elif mode in {"dark", "black", "light"}:
         palette = _palette_for_scheme(mode, source.color(QPalette.Highlight))
     else:
         palette = source
@@ -277,6 +307,22 @@ QToolButton#menuButton:hover {{
     color: {text.name()};
     background: {hover.name()};
     border-radius: 6px;
+}}
+
+QToolButton#clipboardButton {{
+    color: {muted.name()};
+    background: {surface.name()};
+    border: 1px solid {border.name()};
+    border-radius: 7px;
+    padding: 8px 11px;
+    font-size: 11px;
+}}
+
+QToolButton#clipboardButton:hover,
+QToolButton#clipboardButton:checked {{
+    color: {text.name()};
+    background: {hover.name()};
+    border-color: {accent.name()};
 }}
 
 QListView#results {{
