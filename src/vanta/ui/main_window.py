@@ -45,11 +45,11 @@ from vanta.core.settings import SettingsStore
 from vanta.core.shortcuts import ShortcutError, configure_gnome_shortcut
 from vanta.core.state import LauncherState
 from vanta.ui.delegate import APPLICATION_ROLE, KIND_ROLE, LauncherDelegate
-
-CALCULATION_ROLE = Qt.UserRole + 3
 from vanta.ui.icons import application_icon
 from vanta.ui.loader import ApplicationLoader
 from vanta.ui.style import apply_theme, ensure_user_stylesheet, load_stylesheet
+
+CALCULATION_ROLE = Qt.UserRole + 3
 
 
 class MainWindow(QMainWindow):
