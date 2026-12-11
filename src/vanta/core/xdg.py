@@ -52,6 +52,14 @@ def config_home(environ: Mapping[str, str] | None = None) -> Path:
     return _home(env) / ".config"
 
 
+def state_home(environ: Mapping[str, str] | None = None) -> Path:
+    env = os.environ if environ is None else environ
+    configured = env.get("XDG_STATE_HOME")
+    if configured and Path(configured).is_absolute():
+        return Path(configured).expanduser()
+    return _home(env) / ".local" / "state"
+
+
 def current_desktops(
     environ: Mapping[str, str] | None = None,
 ) -> tuple[str, ...]:
