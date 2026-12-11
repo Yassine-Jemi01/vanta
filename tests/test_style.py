@@ -7,6 +7,7 @@ from vanta.ui.style import (
     stylesheet_from_palette,
     stylesheet_path,
     _palette_for_scheme,
+    _PREVIOUS_DEFAULT_QSS,
 )
 
 
@@ -39,6 +40,16 @@ def test_stylesheet_is_lazy_and_never_overwrites(tmp_path):
     path.write_text("QWidget { color: red; }\n", encoding="utf-8")
     assert ensure_user_stylesheet(env) == path
     assert load_stylesheet(env) == "QWidget { color: red; }\n"
+
+
+def test_previous_starter_stylesheet_does_not_override_theme(tmp_path):
+    env = {"XDG_CONFIG_HOME": str(tmp_path)}
+    path = stylesheet_path(env)
+    path.parent.mkdir(parents=True)
+    path.write_text(_PREVIOUS_DEFAULT_QSS, encoding="utf-8")
+
+    palette = _palette_for_scheme("black", QColor("#4d78c8"))
+    assert load_stylesheet(env, palette) == stylesheet_from_palette(palette)
 
 
 def test_palette_stylesheet_uses_native_colors():
