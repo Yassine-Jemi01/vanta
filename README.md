@@ -12,7 +12,7 @@ application discovery and ordinary search fast.
 - Desktop-aware lock, suspend, restart, shutdown, and logout actions when the required command exists.
 - Optional, text-only clipboard history with local SQLite storage.
 - Third-party search providers through Python package entry points.
-- Follow-system, Dark, and Light appearance modes, plus optional custom Qt Style Sheets.
+- Follow-system, Dark, Black, and Light appearance modes, plus optional custom Qt Style Sheets.
 
 ## Requirements
 
@@ -65,6 +65,8 @@ provided for supported GNOME, Xfce, and KDE/Plasma sessions. Vanta does not use
 `sudo` or construct shell commands for these actions.
 
 ### Calculator
+
+Use the Clipboard button beside the search field to switch into clipboard history. You can also type `clip:` directly, then add text to filter saved entries. Clipboard monitoring must be enabled in Settings to capture new copies.
 
 Type an arithmetic expression directly into the search field:
 
