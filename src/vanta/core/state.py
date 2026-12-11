@@ -21,6 +21,7 @@ class LauncherState:
         self.favorites = persisted["favorites"]
         self.recent = persisted["recent"]
         self.theme = persisted["theme"]
+        self.clipboard_history_enabled = persisted["clipboard_history_enabled"]
         self.applications: tuple[DesktopApplication, ...] = ()
         self.by_id: dict[str, DesktopApplication] = {}
         self.search_engine = SearchEngine()
@@ -46,6 +47,14 @@ class LauncherState:
         if not isinstance(theme, str) or theme not in THEME_MODES or theme == self.theme:
             return False
         self.theme = theme
+        self._save()
+        return True
+
+    def set_clipboard_history_enabled(self, enabled: bool) -> bool:
+        value = enabled is True
+        if value == self.clipboard_history_enabled:
+            return False
+        self.clipboard_history_enabled = value
         self._save()
         return True
 
@@ -85,7 +94,12 @@ class LauncherState:
 
     def _save(self) -> None:
         try:
-            self.store.save(self.favorites, self.recent, self.theme)
+            self.store.save(
+                self.favorites,
+                self.recent,
+                self.theme,
+                self.clipboard_history_enabled,
+            )
         except OSError as exc:
             LOGGER.warning(
                 "Cannot save Vanta settings at %s: %s",
