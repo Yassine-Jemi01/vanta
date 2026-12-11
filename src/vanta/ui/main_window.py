@@ -685,6 +685,10 @@ class MainWindow(QMainWindow):
         return QModelIndex()
 
     def _launch_selected(self) -> None:
+        if self._search_timer.isActive():
+            self._search_timer.stop()
+            self._update_results(self.search_input.text())
+
         index = self.results.currentIndex()
         if not index.isValid():
             index = self._first_actionable_index()
