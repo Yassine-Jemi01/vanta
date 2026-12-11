@@ -4,7 +4,7 @@ Vanta is a lightweight, native Linux application launcher built with **Python an
 Version **1.1.0** expands the launcher into a small local command palette while keeping
 application discovery and ordinary search fast.
 
-- Native Qt Widgets; no WebView, HTML, JavaScript, telemetry, or network requests.
+- Native Qt Widgets; no WebView, HTML, JavaScript, telemetry, or network requests from the core launcher.
 - XDG application discovery with fuzzy matching, typo tolerance, and usage ranking.
 - Favorites, recent applications, desktop-entry actions, and direct application launch.
 - Inline arithmetic calculator with a restricted parser; no `eval()` or shell execution.
