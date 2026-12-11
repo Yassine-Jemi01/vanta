@@ -123,6 +123,12 @@ def test_ids_are_stripped_and_filtered(tmp_path):
     }
 
 
+def test_black_theme_is_persisted(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save([], [], "black", False)
+    assert store.load()["theme"] == "black"
+
+
 def test_unknown_theme_falls_back_to_system(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text(
