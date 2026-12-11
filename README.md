@@ -51,7 +51,7 @@ Vanta supports the following built-in prefixes:
 | --- | --- |
 | `25 * 4` | Calculate arithmetic expressions |
 | `file: report` | Search file and directory names under your home folder |
-| `clip: meeting` | Search saved clipboard text |
+| `clip: meeting` | Filter saved clipboard text |
 | `>` or `>lock` | Show or filter system actions |
 | `action: restart` | Alternative syntax for system actions |
 | `weather: Tunis` | Example syntax for an installed third-party provider |
@@ -66,8 +66,6 @@ provided for supported GNOME, Xfce, and KDE/Plasma sessions. Vanta does not use
 
 ### Calculator
 
-Use the Clipboard button beside the search field to switch into clipboard history. You can also type `clip:` directly, then add text to filter saved entries. Clipboard monitoring must be enabled in Settings to capture new copies.
-
 Type an arithmetic expression directly into the search field:
 
 - `25 * 4` → `100`
@@ -77,6 +75,15 @@ Type an arithmetic expression directly into the search field:
 Press **Enter** to copy the result. The calculator supports basic arithmetic,
 parentheses, floor division, remainder, powers, and unary `+` / `-`. It rejects
 names, function calls, imports, and unsupported syntax.
+
+### Clipboard
+
+When clipboard history is enabled, matching saved text appears under a **CLIPBOARD**
+heading alongside application results. Selecting an entry copies it back to the
+clipboard. Type `clip:` to browse the complete saved history, or add text such as
+`clip: meeting` to filter it.
+
+Clipboard monitoring must be enabled in Settings to capture new copies.
 
 ## Clipboard history and privacy
 
@@ -93,22 +100,24 @@ $XDG_STATE_HOME/vanta/clipboard.sqlite3
 
 When `XDG_STATE_HOME` is not set, Vanta uses `~/.local/state/vanta/clipboard.sqlite3`.
 Clipboard text can contain passwords or other sensitive data, so enable this feature only
-when comfortable retaining copied text locally. Use **Settings → Clear clipboard history**
-to delete saved entries. Turning monitoring off removes the autostart entry and the monitor
-exits after noticing the preference change; it does not automatically erase existing history.
+when comfortable retaining copied text locally. Saved entries are only mixed into ordinary
+search results while monitoring is enabled; `clip:` still lets you browse existing entries
+after monitoring is turned off. Use **Settings → Clear clipboard history** to delete saved
+entries. Turning monitoring off removes the autostart entry and the monitor exits after
+noticing the preference change; it does not automatically erase existing history.
 
 ## Keyboard controls
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Launch, open, run, or copy the first result |
-| `↑` / `↓` | Select a result |
-| `Ctrl+B` | Add or remove the selected application from favorites |
+| `Enter` | Launch the highlighted result, or copy a calculation or clipboard entry |
+| `↑` / `↓` | Move the highlight between results |
+| `Ctrl+B` | Add or remove the highlighted application from favorites |
 | `Esc` | Clear the query; press again to close |
 | `Ctrl+Q` | Close Vanta |
 
-Vanta opens with **no result selected**. Use the arrow keys, click a result, or press
-Enter to activate the first actionable result without adding a visible selection.
+The first actionable result is highlighted automatically as you type, so Enter always has
+a visible target. Click or use the arrow keys to choose another result.
 
 Right-click an application to toggle its favorite status. Standard desktop-entry
 actions are available in the application's context menu.
@@ -131,9 +140,9 @@ recent launches, and appearance preferences.
 
 ## Appearance and custom styling
 
-Choose **Settings → Appearance** to select **Follow system**, **Dark**, or **Light**.
-Follow system reads the XDG Desktop Portal appearance preference when the portal is
-available, and otherwise keeps the native Qt desktop palette. The current Qt highlight
+Choose **Settings → Appearance** to select **Follow system**, **Dark**, **Black**, or
+**Light**. Follow system reads the XDG Desktop Portal appearance preference when the portal
+is available, and otherwise keeps the native Qt desktop palette. The current Qt highlight
 color is used as Vanta's accent.
 
 Choose **Settings → Edit custom style** to create and open:
@@ -144,8 +153,9 @@ $XDG_CONFIG_HOME/vanta/style.qss
 
 The file is only created when you first edit it. It uses **Qt Style Sheets (QSS)** to
 style native Qt widgets; it is not a web page and does not load browser CSS or JavaScript.
-Custom rules are layered over the active theme. Use **Settings → Reload style** after
-saving changes.
+Custom rules are layered over the active theme, and the palette follows the surface color
+declared by `QFrame#surface` so text stays readable in either light or dark custom styles.
+Use **Settings → Reload custom style** after saving changes.
 
 ## Third-party providers
 

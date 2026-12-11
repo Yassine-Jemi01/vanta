@@ -76,7 +76,13 @@ from vanta.ui.delegate import (
 from vanta.ui.file_search_worker import FileSearchWorker
 from vanta.ui.icons import application_icon
 from vanta.ui.loader import ApplicationLoader
-from vanta.ui.style import apply_theme, ensure_user_stylesheet, load_stylesheet
+from vanta.ui.style import (
+    apply_theme,
+    custom_stylesheet,
+    ensure_user_stylesheet,
+    load_stylesheet,
+    palette_for_custom_stylesheet,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +91,11 @@ class MainWindow(QMainWindow):
     MAX_RESULTS = 14
     MAX_FAVORITES = 8
     MAX_SUGGESTIONS = 8
+    MAX_CLIPBOARD_RESULTS = 4
+    MIN_CLIPBOARD_QUERY = 2
+    ACTIONABLE_KINDS = frozenset(
+        {"application", "calculation", "file", "clipboard", "system_action", "plugin"}
+    )
 
     def __init__(self):
         super().__init__()
@@ -97,7 +108,6 @@ class MainWindow(QMainWindow):
         self._qt_application = QApplication.instance()
         self._system_palette = QPalette(self._qt_application.palette())
         self.state = LauncherState(SettingsStore())
-        apply_theme(self._qt_application, self.state.theme, self._system_palette)
 
         self.launcher = ApplicationLauncher()
         self.loader: ApplicationLoader | None = None
@@ -145,25 +155,6 @@ class MainWindow(QMainWindow):
         self.search_input.textChanged.connect(self._on_search_text_changed)
         self.search_input.returnPressed.connect(self._launch_selected)
         top.addWidget(self.search_input, 1)
-
-        self.clipboard_button = QToolButton(self.surface)
-        self.clipboard_button.setObjectName("clipboardButton")
-        self.clipboard_button.setText("Clipboard")
-        self.clipboard_button.setIcon(
-            QIcon.fromTheme(
-                "edit-paste",
-                self.style().standardIcon(QStyle.SP_FileDialogDetailedView),
-            )
-        )
-        self.clipboard_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self.clipboard_button.setCheckable(True)
-        self.clipboard_button.setFixedHeight(46)
-        self.clipboard_button.setMinimumWidth(108)
-        self.clipboard_button.setToolTip("Show clipboard history")
-        self.clipboard_button.setAccessibleName("Clipboard history")
-        self.clipboard_button.setFocusPolicy(Qt.NoFocus)
-        self.clipboard_button.clicked.connect(self._toggle_clipboard_mode)
-        top.addWidget(self.clipboard_button)
 
         self.menu_button = QToolButton(self.surface)
         self.menu_button.setObjectName("menuButton")
@@ -271,10 +262,10 @@ class MainWindow(QMainWindow):
             self._theme_actions[mode] = action
 
         appearance_menu.addSeparator()
-        customize_style = QAction("My customization", self)
+        customize_style = QAction("Edit custom style", self)
         customize_style.triggered.connect(self._open_custom_style)
         appearance_menu.addAction(customize_style)
-        reload_customization = QAction("Reload customization", self)
+        reload_customization = QAction("Reload custom style", self)
         reload_customization.triggered.connect(self.reload_style)
         appearance_menu.addAction(reload_customization)
 
@@ -317,7 +308,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Clipboard history", str(exc))
             return
 
-        if self.search_input.text().strip().casefold().startswith("clip:"):
+        if self.search_input.text().strip():
             self._update_results(self.search_input.text())
 
     def _clear_clipboard_history(self) -> None:
@@ -335,12 +326,11 @@ class MainWindow(QMainWindow):
         except (OSError, sqlite3.Error) as exc:
             QMessageBox.warning(self, "Clipboard history", str(exc))
             return
-        if self.search_input.text().strip().casefold().startswith("clip:"):
+        if self.search_input.text().strip():
             self._update_results(self.search_input.text())
 
     def _set_theme(self, theme: str) -> None:
         self.state.set_theme(theme)
-        apply_theme(self._qt_application, theme, self._system_palette)
         for mode, action in self._theme_actions.items():
             action.setChecked(mode == theme)
         self.reload_style()
@@ -390,29 +380,17 @@ class MainWindow(QMainWindow):
         )
 
     def _update_count(self, count: int) -> None:
-        noun = "app" if count == 1 else "apps"
-        self.count_label.setText(f"{count} {noun}")
+        self._set_count(count, "app", "apps")
+
+    def _set_count(self, count: int, singular: str, plural: str) -> None:
+        self.count_label.setText(f"{count} {singular if count == 1 else plural}")
 
     def _on_search_text_changed(self, query: str) -> None:
         clipboard_mode = query.strip().casefold().startswith("clip:")
-        self.clipboard_button.setChecked(clipboard_mode)
-        self.clipboard_button.setToolTip(
-            "Search applications" if clipboard_mode else "Show clipboard history"
-        )
         self.search_input.setPlaceholderText(
             "Search clipboard history…" if clipboard_mode else "Search applications and commands…"
         )
         self._schedule_results(query)
-
-    def _toggle_clipboard_mode(self) -> None:
-        query = self.search_input.text().strip()
-        if query.casefold().startswith("clip:"):
-            updated = query[5:].strip()
-        else:
-            updated = f"clip: {query}" if query else "clip:"
-        self.search_input.setText(updated)
-        self.search_input.setFocus()
-        self.search_input.setCursorPosition(len(updated))
 
     def _schedule_results(self, _query: str = "") -> None:
         self._search_timer.start()
@@ -430,7 +408,7 @@ class MainWindow(QMainWindow):
             self._append_hint(
                 "Type at least two characters after file: to search your home folder."
             )
-            self._clear_selection()
+            self._select_first_actionable()
             return
         self.count_label.setText("Searching files…")
         self._append_hint("Searching files in your home folder…")
@@ -455,14 +433,14 @@ class MainWindow(QMainWindow):
             return
         self.model.clear()
         self._append_header("FILES")
-        self.count_label.setText(f"{len(matches)} file results")
+        self._set_count(len(matches), "file result", "file results")
         for match in matches:
             self._append_file(match)
         if not matches:
             self._append_hint("No matching files found.")
         if truncated:
             self._append_hint("Search limit reached; refine the query for more results.")
-        self._clear_selection()
+        self._select_first_actionable()
 
     def _show_clipboard_history(self, query: str) -> None:
         self._cancel_file_searches()
@@ -472,9 +450,9 @@ class MainWindow(QMainWindow):
         except (OSError, sqlite3.Error):
             LOGGER.exception("Could not read clipboard history")
             self._append_hint("Clipboard history could not be read.")
-            self._clear_selection()
+            self._select_first_actionable()
             return
-        self.count_label.setText(f"{len(entries)} clipboard entries")
+        self._set_count(len(entries), "clipboard entry", "clipboard entries")
         if not self.state.clipboard_history_enabled:
             self._append_hint("Monitoring is off; saved entries are still available.")
         for entry in entries:
@@ -486,7 +464,7 @@ class MainWindow(QMainWindow):
                 else "No matching clipboard entries."
             )
             self._append_hint(hint)
-        self._clear_selection()
+        self._select_first_actionable()
 
     def _show_system_actions(self, query: str) -> None:
         self._cancel_file_searches()
@@ -504,18 +482,18 @@ class MainWindow(QMainWindow):
                 or any(needle in keyword for keyword in action.keywords)
             )
         ]
-        self.count_label.setText(f"{len(results)} system actions")
+        self._set_count(len(results), "system action", "system actions")
         for action in results:
             self._append_system_action(action)
         if not results:
             self._append_hint("No matching system actions are available on this desktop.")
-        self._clear_selection()
+        self._select_first_actionable()
 
     def _show_plugin_results(self, prefix: str, query: str) -> None:
         self._cancel_file_searches()
         self._append_header(f"PROVIDER: {prefix.upper()}")
         matches = self.plugin_manager.search(prefix, query, limit=self.MAX_RESULTS)
-        self.count_label.setText(f"{len(matches)} provider results")
+        self._set_count(len(matches), "provider result", "provider results")
         for match in matches:
             self._append_plugin_result(match)
         if not matches:
@@ -524,7 +502,18 @@ class MainWindow(QMainWindow):
             if known:
                 hint = f"No results. Installed providers: {known}"
             self._append_hint(hint)
-        self._clear_selection()
+        self._select_first_actionable()
+
+    def _clipboard_matches(self, query: str) -> list[ClipboardEntry]:
+        if not self.state.clipboard_history_enabled:
+            return []
+        if len(query.strip()) < self.MIN_CLIPBOARD_QUERY:
+            return []
+        try:
+            return self.clipboard_store.recent(query, limit=self.MAX_CLIPBOARD_RESULTS)
+        except (OSError, sqlite3.Error):
+            LOGGER.exception("Could not read clipboard history")
+            return []
 
     def _update_results(self, query: str = "") -> None:
         self.model.clear()
@@ -555,15 +544,21 @@ class MainWindow(QMainWindow):
                 self._append_header("CALCULATION")
                 self._append_calculation(calculation)
 
+            clipboard_entries = self._clipboard_matches(normalized)
+
             self._append_header("APPLICATIONS")
             results = self.state.search(
                 normalized,
                 limit=self.MAX_RESULTS,
             )
-            if not results and calculation is None:
+            if not results and calculation is None and not clipboard_entries:
                 self._append_hint("No matching applications.")
             for result in results:
                 self._append_application(result.application)
+            if clipboard_entries:
+                self._append_header("CLIPBOARD")
+                for entry in clipboard_entries:
+                    self._append_clipboard_entry(entry)
         else:
             favorites = self.state.favorite_applications()
             suggestions = self.state.suggested_applications(self.MAX_SUGGESTIONS)
@@ -580,7 +575,7 @@ class MainWindow(QMainWindow):
                 for application in suggestions:
                     self._append_application(application)
 
-        self._clear_selection()
+        self._select_first_actionable()
 
     def _append_header(self, text: str) -> None:
         item = QStandardItem(text)
@@ -596,9 +591,10 @@ class MainWindow(QMainWindow):
 
     def _append_calculation(self, value: int | float) -> None:
         result = format_result(value)
-        icon = QIcon.fromTheme("accessories-calculator")
-        if icon.isNull():
-            icon = self.style().standardIcon(QStyle.SP_ComputerIcon)
+        icon = QIcon.fromTheme(
+            "accessories-calculator",
+            self.style().standardIcon(QStyle.SP_ComputerIcon),
+        )
         item = QStandardItem(icon, f"=  {result}")
         item.setData("calculation", KIND_ROLE)
         item.setData(value, CALCULATION_ROLE)
@@ -619,7 +615,10 @@ class MainWindow(QMainWindow):
         preview = entry.text.replace("\r", "").replace("\n", " ↵ ").strip()
         if len(preview) > 90:
             preview = preview[:87] + "…"
-        icon = self.style().standardIcon(QStyle.SP_FileDialogDetailedView)
+        icon = QIcon.fromTheme(
+            "edit-paste",
+            self.style().standardIcon(QStyle.SP_FileDialogDetailedView),
+        )
         item = QStandardItem(icon, preview or "(empty text)")
         item.setData("clipboard", KIND_ROLE)
         item.setData(entry, CLIPBOARD_ROLE)
@@ -635,11 +634,10 @@ class MainWindow(QMainWindow):
             "poweroff": "system-shutdown",
             "logout": "system-log-out",
         }
-        icon = self.style().standardIcon(QStyle.SP_DialogApplyButton)
-        from_theme = self.style().standardIcon(QStyle.SP_DesktopIcon)
-        if icon_names.get(action.identifier):
-            themed = QIcon.fromTheme(icon_names[action.identifier])
-            icon = themed if not themed.isNull() else from_theme
+        icon = self.style().standardIcon(QStyle.SP_DesktopIcon)
+        icon_name = icon_names.get(action.identifier)
+        if icon_name:
+            icon = QIcon.fromTheme(icon_name, icon)
         item = QStandardItem(icon, action.title)
         item.setData("system_action", KIND_ROLE)
         item.setData(action, ACTION_ROLE)
@@ -672,7 +670,11 @@ class MainWindow(QMainWindow):
         item.setEditable(False)
         self.model.appendRow(item)
 
-    def _clear_selection(self) -> None:
+    def _select_first_actionable(self) -> None:
+        index = self._first_actionable_index()
+        if index.isValid():
+            self._set_current_index(index)
+            return
         self.results.clearSelection()
         self.results.setCurrentIndex(QModelIndex())
 
@@ -694,22 +696,14 @@ class MainWindow(QMainWindow):
         self.results.scrollTo(index)
 
     def _select_hovered(self, index: QModelIndex) -> None:
-        if index.isValid() and index.data(KIND_ROLE) in {
-            "application",
-            "calculation",
-            "file",
-            "clipboard",
-            "system_action",
-            "plugin",
-        }:
+        if index.isValid() and index.data(KIND_ROLE) in self.ACTIONABLE_KINDS:
             self._set_current_index(index)
 
     def _move_selection(self, step: int) -> None:
         rows = [
             row
             for row in range(self.model.rowCount())
-            if self.model.index(row, 0).data(KIND_ROLE)
-            in {"application", "calculation", "file", "clipboard", "system_action", "plugin"}
+            if self.model.index(row, 0).data(KIND_ROLE) in self.ACTIONABLE_KINDS
         ]
         if not rows:
             return
@@ -728,10 +722,9 @@ class MainWindow(QMainWindow):
         return index.data(APPLICATION_ROLE)
 
     def _first_actionable_index(self) -> QModelIndex:
-        actionable = {"application", "calculation", "file", "clipboard", "system_action", "plugin"}
         for row in range(self.model.rowCount()):
             index = self.model.index(row, 0)
-            if index.data(KIND_ROLE) in actionable:
+            if index.data(KIND_ROLE) in self.ACTIONABLE_KINDS:
                 return index
         return QModelIndex()
 
@@ -817,14 +810,7 @@ class MainWindow(QMainWindow):
         self.close()
 
     def _launch_index(self, index: QModelIndex) -> None:
-        if index.isValid() and index.data(KIND_ROLE) in {
-            "application",
-            "calculation",
-            "file",
-            "clipboard",
-            "system_action",
-            "plugin",
-        }:
+        if index.isValid() and index.data(KIND_ROLE) in self.ACTIONABLE_KINDS:
             self._set_current_index(index)
             self._launch_selected()
 
@@ -893,7 +879,14 @@ class MainWindow(QMainWindow):
             )
 
     def reload_style(self) -> None:
-        self.setStyleSheet(load_stylesheet(palette=QApplication.palette()))
+        palette = apply_theme(self._qt_application, self.state.theme, self._system_palette)
+        custom = custom_stylesheet()
+        if custom is not None:
+            adapted = palette_for_custom_stylesheet(palette, custom)
+            if adapted is not palette:
+                palette = adapted
+                self._qt_application.setPalette(palette)
+        self.setStyleSheet(load_stylesheet(palette=palette))
 
     def _update_clock(self) -> None:
         self.clock_label.setText(datetime.now().strftime("◷  %H:%M"))
