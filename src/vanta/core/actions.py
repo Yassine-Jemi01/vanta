@@ -65,20 +65,26 @@ def available_system_actions(
     logout: SystemAction | None = None
     if "gnome" in desktops:
         logout = SystemAction(
-            "logout", "Log out", "End the current GNOME session",
+            "logout",
+            "Log out",
+            "End the current GNOME session",
             ("gnome-session-quit", "--logout", "--no-prompt"),
             ("logout", "sign out"),
         )
     elif "xfce" in desktops:
         logout = SystemAction(
-            "logout", "Log out", "End the current Xfce session",
+            "logout",
+            "Log out",
+            "End the current Xfce session",
             ("xfce4-session-logout", "--logout"),
             ("logout", "sign out"),
         )
     elif "kde" in desktops or "plasma" in desktops:
         command = "qdbus6" if shutil.which("qdbus6") else "qdbus"
         logout = SystemAction(
-            "logout", "Log out", "End the current Plasma session",
+            "logout",
+            "Log out",
+            "End the current Plasma session",
             (command, "org.kde.ksmserver", "/KSMServer", "logout", "0", "0", "0"),
             ("logout", "sign out"),
         )
