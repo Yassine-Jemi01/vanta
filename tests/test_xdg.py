@@ -20,9 +20,19 @@ def test_relative_xdg_directories_are_ignored():
         "HOME": "/home/tester",
         "XDG_CONFIG_HOME": "relative",
         "XDG_DATA_HOME": "relative",
+        "XDG_STATE_HOME": "relative",
     }
     assert xdg.config_home(env) == Path("/home/tester/.config")
     assert xdg.data_home(env) == Path("/home/tester/.local/share")
+    assert xdg.state_home(env) == Path("/home/tester/.local/state")
+
+
+def test_explicit_state_home_must_be_absolute():
+    env = {
+        "HOME": "/home/tester",
+        "XDG_STATE_HOME": "/var/tmp/state",
+    }
+    assert xdg.state_home(env) == Path("/var/tmp/state")
 
 
 def test_application_dirs_prefers_user_data():
