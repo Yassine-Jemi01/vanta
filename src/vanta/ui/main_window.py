@@ -419,10 +419,6 @@ class MainWindow(QMainWindow):
     def _show_clipboard_history(self, query: str) -> None:
         self._cancel_file_searches()
         self._append_header("CLIPBOARD HISTORY")
-        if not self.state.clipboard_history_enabled:
-            self._append_hint("Clipboard monitoring is off. Enable it from the settings menu.")
-            self._clear_selection()
-            return
         try:
             entries = self.clipboard_store.recent(query, limit=self.MAX_RESULTS)
         except (OSError, sqlite3.Error):
@@ -430,10 +426,17 @@ class MainWindow(QMainWindow):
             self._append_hint("Clipboard history could not be read.")
             self._clear_selection()
             return
+        if not self.state.clipboard_history_enabled:
+            self._append_hint("Monitoring is off; saved entries are still available.")
         for entry in entries:
             self._append_clipboard_entry(entry)
         if not entries:
-            self._append_hint("No matching clipboard entries.")
+            hint = (
+                "Clipboard monitoring is off. Enable it from the settings menu."
+                if not self.state.clipboard_history_enabled
+                else "No matching clipboard entries."
+            )
+            self._append_hint(hint)
         self._clear_selection()
 
     def _show_system_actions(self, query: str) -> None:
@@ -481,7 +484,11 @@ class MainWindow(QMainWindow):
             self._show_clipboard_history(normalized[5:].strip())
             return
         if normalized.startswith(">") or lowered.startswith("action:"):
-            action_query = normalized[1:].strip() if normalized.startswith(">") else normalized[7:].strip()
+            action_query = (
+                normalized[1:].strip()
+                if normalized.startswith(">")
+                else normalized[7:].strip()
+            )
             self._show_system_actions(action_query)
             return
         if ":" in normalized:
