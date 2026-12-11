@@ -86,3 +86,15 @@ def test_theme_preference_is_persisted(tmp_path):
     assert state.set_theme("light") is True
     assert state.set_theme("light") is False
     assert SettingsStore(store.path).load()["theme"] == "light"
+
+
+def test_clipboard_history_preference_is_persisted(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    state = LauncherState(store)
+
+    assert state.clipboard_history_enabled is False
+    assert state.set_clipboard_history_enabled(True) is True
+    assert state.set_clipboard_history_enabled(True) is False
+    assert SettingsStore(store.path).load()["clipboard_history_enabled"] is True
+    assert state.set_clipboard_history_enabled(False) is True
+    assert SettingsStore(store.path).load()["clipboard_history_enabled"] is False
