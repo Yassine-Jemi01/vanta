@@ -89,7 +89,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Vanta")
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        self.setWindowFlags(Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.resize(660, 510)
         self.setMinimumSize(480, 360)
@@ -139,12 +139,31 @@ class MainWindow(QMainWindow):
 
         self.search_input = QLineEdit(self.surface)
         self.search_input.setObjectName("searchInput")
-        self.search_input.setPlaceholderText("Search for applications…")
+        self.search_input.setPlaceholderText("Search applications and commands…")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setAccessibleName("Application search")
-        self.search_input.textChanged.connect(self._schedule_results)
+        self.search_input.textChanged.connect(self._on_search_text_changed)
         self.search_input.returnPressed.connect(self._launch_selected)
         top.addWidget(self.search_input, 1)
+
+        self.clipboard_button = QToolButton(self.surface)
+        self.clipboard_button.setObjectName("clipboardButton")
+        self.clipboard_button.setText("Clipboard")
+        self.clipboard_button.setIcon(
+            QIcon.fromTheme(
+                "edit-paste",
+                self.style().standardIcon(QStyle.SP_FileDialogDetailedView),
+            )
+        )
+        self.clipboard_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.clipboard_button.setCheckable(True)
+        self.clipboard_button.setFixedHeight(46)
+        self.clipboard_button.setMinimumWidth(108)
+        self.clipboard_button.setToolTip("Show clipboard history")
+        self.clipboard_button.setAccessibleName("Clipboard history")
+        self.clipboard_button.setFocusPolicy(Qt.NoFocus)
+        self.clipboard_button.clicked.connect(self._toggle_clipboard_mode)
+        top.addWidget(self.clipboard_button)
 
         self.menu_button = QToolButton(self.surface)
         self.menu_button.setObjectName("menuButton")
@@ -238,6 +257,7 @@ class MainWindow(QMainWindow):
         for mode, label in (
             ("system", "Follow system"),
             ("dark", "Dark"),
+            ("black", "Black"),
             ("light", "Light"),
         ):
             action = QAction(label, self)
@@ -250,13 +270,14 @@ class MainWindow(QMainWindow):
             )
             self._theme_actions[mode] = action
 
-        self.menu.addSeparator()
-        edit_style = QAction("Edit custom style", self)
-        edit_style.triggered.connect(self._open_custom_style)
-        reload_style = QAction("Reload style", self)
-        reload_style.triggered.connect(self.reload_style)
-        self.menu.addAction(edit_style)
-        self.menu.addAction(reload_style)
+        appearance_menu.addSeparator()
+        customize_style = QAction("My customization", self)
+        customize_style.triggered.connect(self._open_custom_style)
+        appearance_menu.addAction(customize_style)
+        reload_customization = QAction("Reload customization", self)
+        reload_customization.triggered.connect(self.reload_style)
+        appearance_menu.addAction(reload_customization)
+
         self.menu.addSeparator()
         self.clipboard_toggle = QAction("Enable clipboard history (stores text locally)", self)
         self.clipboard_toggle.setCheckable(True)
@@ -371,6 +392,27 @@ class MainWindow(QMainWindow):
     def _update_count(self, count: int) -> None:
         noun = "app" if count == 1 else "apps"
         self.count_label.setText(f"{count} {noun}")
+
+    def _on_search_text_changed(self, query: str) -> None:
+        clipboard_mode = query.strip().casefold().startswith("clip:")
+        self.clipboard_button.setChecked(clipboard_mode)
+        self.clipboard_button.setToolTip(
+            "Search applications" if clipboard_mode else "Show clipboard history"
+        )
+        self.search_input.setPlaceholderText(
+            "Search clipboard history…" if clipboard_mode else "Search applications and commands…"
+        )
+        self._schedule_results(query)
+
+    def _toggle_clipboard_mode(self) -> None:
+        query = self.search_input.text().strip()
+        if query.casefold().startswith("clip:"):
+            updated = query[5:].strip()
+        else:
+            updated = f"clip: {query}" if query else "clip:"
+        self.search_input.setText(updated)
+        self.search_input.setFocus()
+        self.search_input.setCursorPosition(len(updated))
 
     def _schedule_results(self, _query: str = "") -> None:
         self._search_timer.start()
@@ -554,10 +596,13 @@ class MainWindow(QMainWindow):
 
     def _append_calculation(self, value: int | float) -> None:
         result = format_result(value)
-        item = QStandardItem(f"=  {result}")
+        icon = QIcon.fromTheme("accessories-calculator")
+        if icon.isNull():
+            icon = self.style().standardIcon(QStyle.SP_ComputerIcon)
+        item = QStandardItem(icon, f"=  {result}")
         item.setData("calculation", KIND_ROLE)
         item.setData(value, CALCULATION_ROLE)
-        item.setToolTip("Press Enter to copy the result")
+        item.setToolTip("Calculator · Press Enter to copy the result")
         item.setEditable(False)
         self.model.appendRow(item)
 
