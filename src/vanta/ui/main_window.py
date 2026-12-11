@@ -452,7 +452,8 @@ class MainWindow(QMainWindow):
         actions = available_system_actions()
         needle = query.casefold()
         results = [
-            action for action in actions
+            action
+            for action in actions
             if (
                 not needle
                 or needle in action.identifier
@@ -477,11 +478,7 @@ class MainWindow(QMainWindow):
             self._append_plugin_result(match)
         if not matches:
             known = ", ".join(self.plugin_manager.prefixes())
-            hint = (
-                f"No results. Installed providers: {known}"
-                if known
-                else "No installed providers."
-            )
+            hint = f"No results. Installed providers: {known}" if known else "No installed providers."
             self._append_hint(hint)
         self._clear_selection()
 
@@ -497,11 +494,7 @@ class MainWindow(QMainWindow):
             self._show_clipboard_history(normalized[5:].strip())
             return
         if normalized.startswith(">") or lowered.startswith("action:"):
-            action_query = (
-                normalized[1:].strip()
-                if normalized.startswith(">")
-                else normalized[7:].strip()
-            )
+            action_query = normalized[1:].strip() if normalized.startswith(">") else normalized[7:].strip()
             self._show_system_actions(action_query)
             return
         if ":" in normalized:
@@ -654,7 +647,12 @@ class MainWindow(QMainWindow):
 
     def _select_hovered(self, index: QModelIndex) -> None:
         if index.isValid() and index.data(KIND_ROLE) in {
-            "application", "calculation", "file", "clipboard", "system_action", "plugin"
+            "application",
+            "calculation",
+            "file",
+            "clipboard",
+            "system_action",
+            "plugin",
         }:
             self._set_current_index(index)
 
@@ -662,9 +660,8 @@ class MainWindow(QMainWindow):
         rows = [
             row
             for row in range(self.model.rowCount())
-            if self.model.index(row, 0).data(KIND_ROLE) in {
-                "application", "calculation", "file", "clipboard", "system_action", "plugin"
-            }
+            if self.model.index(row, 0).data(KIND_ROLE)
+            in {"application", "calculation", "file", "clipboard", "system_action", "plugin"}
         ]
         if not rows:
             return
