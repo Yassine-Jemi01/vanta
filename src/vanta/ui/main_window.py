@@ -478,7 +478,9 @@ class MainWindow(QMainWindow):
             self._append_plugin_result(match)
         if not matches:
             known = ", ".join(self.plugin_manager.prefixes())
-            hint = f"No results. Installed providers: {known}" if known else "No installed providers."
+            hint = "No installed providers."
+            if known:
+                hint = f"No results. Installed providers: {known}"
             self._append_hint(hint)
         self._clear_selection()
 
@@ -494,7 +496,8 @@ class MainWindow(QMainWindow):
             self._show_clipboard_history(normalized[5:].strip())
             return
         if normalized.startswith(">") or lowered.startswith("action:"):
-            action_query = normalized[1:].strip() if normalized.startswith(">") else normalized[7:].strip()
+            offset = 1 if normalized.startswith(">") else 7
+            action_query = normalized[offset:].strip()
             self._show_system_actions(action_query)
             return
         if ":" in normalized:
