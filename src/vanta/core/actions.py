@@ -91,10 +91,7 @@ def available_system_actions(
     if logout is not None:
         candidates.append(logout)
 
-    return tuple(
-        action for action in candidates
-        if shutil.which(action.command[0]) is not None
-    )
+    return tuple(action for action in candidates if shutil.which(action.command[0]) is not None)
 
 
 def launch_system_action(action: SystemAction) -> None:
