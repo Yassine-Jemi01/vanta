@@ -650,12 +650,7 @@ class MainWindow(QMainWindow):
 
     def _select_hovered(self, index: QModelIndex) -> None:
         if index.isValid() and index.data(KIND_ROLE) in {
-            "application",
-            "calculation",
-            "file",
-            "clipboard",
-            "system_action",
-            "plugin",
+            "application", "calculation", "file", "clipboard", "system_action", "plugin"
         }:
             self._set_current_index(index)
 
