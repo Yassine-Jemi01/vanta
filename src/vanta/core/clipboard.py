@@ -70,8 +70,7 @@ class ClipboardHistoryStore:
         needle = query.casefold()
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT id, text, created_at FROM clipboard_entries "
-                "ORDER BY id DESC LIMIT ?",
+                "SELECT id, text, created_at FROM clipboard_entries ORDER BY id DESC LIMIT ?",
                 (_MAX_HISTORY_ITEMS,),
             ).fetchall()
         results = [
